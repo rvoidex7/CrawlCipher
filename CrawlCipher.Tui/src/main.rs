@@ -24,11 +24,15 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 use std::{
     collections::HashMap,
     io::stdout,
+    panic::{catch_unwind, AssertUnwindSafe},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
 use ffi::NativeEngine;
 use input::InputHandler;
+
+static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 /// CrawlCipher - Terminal-based tactical agent simulation
 #[derive(Parser, Debug)]
@@ -155,6 +159,9 @@ impl Drop for TerminalGuard {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    #[cfg(target_os = "android")]
+    let args = Args::parse_from(["crawlcipher"]);
+    #[cfg(not(target_os = "android"))]
     let args = Args::parse();
 
     // Load Config
@@ -180,6 +187,9 @@ async fn main() -> Result<()> {
 
     // OUTER APP LOOP
     'app_loop: loop {
+    if STOP_REQUESTED.load(Ordering::Relaxed) {
+        break 'app_loop;
+    }
 
     // Reset menu to main state on app restart
     // Get real terminal size FIRST so grid dimensions are correct before placing snake
@@ -294,6 +304,9 @@ async fn main() -> Result<()> {
         let frame_duration = Duration::from_millis(16); // ~60fps for smooth animation
 
         loop {
+            if STOP_REQUESTED.load(Ordering::Relaxed) {
+                break 'app_loop;
+            }
             let elapsed = start_frame.elapsed();
             if elapsed >= frame_duration {
                 break;
@@ -473,6 +486,9 @@ async fn main() -> Result<()> {
     let mut inventory_index = 0;
 
     loop {
+        if STOP_REQUESTED.load(Ordering::Relaxed) {
+            break 'app_loop;
+        }
         // Poll for input events (10ms timeout serves as render loop pace)
         if event::poll(Duration::from_millis(10))? {
             if let Event::Key(key) = event::read()? {
@@ -674,6 +690,28 @@ async fn main() -> Result<()> {
     terminal.show_cursor()?;
 
     Ok(())
+}
+
+#[no_mangle]
+pub extern "C" fn crawlcipher_run() -> i32 {
+    match catch_unwind(AssertUnwindSafe(main)) {
+        Ok(Ok(())) => 0,
+        Ok(Err(error)) => {
+            eprintln!("CrawlCipher TUI failed: {error}");
+            1
+        }
+        Err(_) => 1,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn crawlcipher_reset_stop() {
+    STOP_REQUESTED.store(false, Ordering::Relaxed);
+}
+
+#[no_mangle]
+pub extern "C" fn crawlcipher_request_stop() {
+    STOP_REQUESTED.store(true, Ordering::Relaxed);
 }
 
 fn handle_key_event(

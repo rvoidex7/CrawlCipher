@@ -12,6 +12,11 @@ description = "crawlcipher TUI - Rust terminal user interface for crawlcipher ga
 name = "crawlcipher"
 path = "src/main.rs"
 
+[lib]
+name = "crawlcipher_runtime"
+path = "src/android_runtime.rs"
+crate-type = ["cdylib"]
+
 [dependencies]
 ratatui = "0.26"
 crossterm = "0.27"
