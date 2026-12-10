@@ -4,7 +4,7 @@
 //! - NativeEngine wrapper using dynamic loading (libloading)
 
 use libloading::{Library, Symbol};
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 use std::sync::Arc;
 
 // ===== FFI Structs (must match Native ABI StructLayout(Sequential)) =====
@@ -100,7 +100,7 @@ impl Default for InventoryItem {
 
 // ===== Function Types for Dynamic Loading =====
 
-type FnCreateGame = unsafe extern "C" fn(i64, *const i8, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> *mut c_void;
+type FnCreateGame = unsafe extern "C" fn(i64, *const c_char, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> *mut c_void;
 type FnDestroyGame = unsafe extern "C" fn(*mut c_void);
 type FnUpdate = unsafe extern "C" fn(*mut c_void);
 type FnGetSimulationState = unsafe extern "C" fn(*mut c_void) -> SimulationState;
@@ -108,10 +108,10 @@ type FnProcessInput = unsafe extern "C" fn(*mut c_void, i32, i32, i32);
 type FnGetPlayerState = unsafe extern "C" fn(*mut c_void, i32) -> PlayerState;
 type FnGetGridCells = unsafe extern "C" fn(*mut c_void, *mut CellInfo, i32, i32, i32, i32, i32) -> i32;
 type FnGetBackpack = unsafe extern "C" fn(*mut c_void, i32, *mut InventoryItem, i32) -> i32;
-type FnEquipItem = unsafe extern "C" fn(*mut c_void, i32, *const i8, i32, i32) -> i32;
+type FnEquipItem = unsafe extern "C" fn(*mut c_void, i32, *const c_char, i32, i32) -> i32;
 type FnUnequipItem = unsafe extern "C" fn(*mut c_void, i32, i32) -> i32;
 type FnGetReplayHash = unsafe extern "C" fn(*mut c_void, *mut u8, i32);
-type FnSetGameModeFFI = unsafe extern "C" fn(*mut c_void, *const i8, *const i8);
+type FnSetGameModeFFI = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char);
 
 // ===== Safe Rust Wrapper using libloading =====
 
@@ -144,6 +144,8 @@ impl NativeEngine {
             #[cfg(target_os = "windows")]
             let lib_name = "CrawlCipher.Core.dll";
             #[cfg(target_os = "linux")]
+            let lib_name = "libCrawlCipher.Core.so";
+            #[cfg(target_os = "android")]
             let lib_name = "libCrawlCipher.Core.so";
             #[cfg(target_os = "macos")]
             let lib_name = "libCrawlCipher.Core.dylib";
