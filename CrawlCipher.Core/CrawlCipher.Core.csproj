@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition="'$(AndroidNativeAot)' != 'true'">net8.0</TargetFramework>
+    <TargetFrameworks Condition="'$(AndroidNativeAot)' == 'true'">net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
@@ -12,7 +13,29 @@
     <OutputType>Library</OutputType>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0' and '$(RuntimeIdentifier)' == 'android-arm64'">
+    <X_NativeAotRid>android-arm64</X_NativeAotRid>
+    <X_NativeAotRuntimePackage>Microsoft.NETCore.App.Runtime.NativeAOT.$(X_NativeAotRid)</X_NativeAotRuntimePackage>
+    <X_NativeAotRuntimeRoot>$(NuGetPackageRoot)$([System.String]::Copy('$(X_NativeAotRuntimePackage)').ToLowerInvariant())/$(BundledNETCoreAppPackageVersion)/runtimes/$(X_NativeAotRid)</X_NativeAotRuntimeRoot>
+    <IlcFrameworkNativePath>$(X_NativeAotRuntimeRoot)/native/</IlcFrameworkNativePath>
+
+    <X_AndroidNdkPath Condition="'$(X_AndroidNdkPath)' == '' and '$(ANDROID_NDK_HOME)' != ''">$(ANDROID_NDK_HOME)</X_AndroidNdkPath>
+    <X_NdkHost Condition="'$(OS)' == 'Windows_NT'">windows-x86_64</X_NdkHost>
+    <X_NdkHost Condition="'$(OS)' != 'Windows_NT' and $([MSBuild]::IsOSPlatform('OSX'))">darwin-x86_64</X_NdkHost>
+    <X_NdkHost Condition="'$(X_NdkHost)' == ''">linux-x86_64</X_NdkHost>
+    <X_NdkBinPath>$(X_AndroidNdkPath)/toolchains/llvm/prebuilt/$(X_NdkHost)/bin/</X_NdkBinPath>
+    <CppCompilerAndLinker>$(X_NdkBinPath)aarch64-linux-android26-clang</CppCompilerAndLinker>
+    <ObjCopyName>$(X_NdkBinPath)llvm-objcopy</ObjCopyName>
+  </PropertyGroup>
+
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization" Value="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' and '$(RuntimeIdentifier)' == 'android-arm64'">
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.NativeAOT.android-arm64"
+                     Version="[$(BundledNETCoreAppPackageVersion)]" />
+    <PrivateSdkAssemblies Include="$(X_NativeAotRuntimeRoot)/native/*.dll" />
+    <FrameworkAssemblies Include="$(X_NativeAotRuntimeRoot)/lib/$(TargetFramework)/*.dll" />
   </ItemGroup>
 </Project>

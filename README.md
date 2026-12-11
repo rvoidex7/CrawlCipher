@@ -147,6 +147,21 @@ stellar contract invoke \
 > The proprietary engine binary must still be obtained from the [Releases](https://github.com/rvoidex7/CrawlCipher/releases) page and placed in `core-binaries/` before building.
 > Full instructions: [docs/BUILD_INSTRUCTIONS.md](docs/BUILD_INSTRUCTIONS.md)
 
+### Android ARM64 prototype
+
+An experimental Android build script is available for developers with .NET SDK 10, Rust/Cargo, and Android NDK `28.2.13676358`:
+
+```bash
+./dev-build-android.sh
+```
+
+It builds the C# engine as a NativeAOT shared library and the Rust TUI runtime for Android ARM64. The two outputs are placed in `output/android/`:
+
+- `libCrawlCipher.Core.so`
+- `libcrawlcipher_runtime.so`
+
+Copy both files into the Android wrapper repository's `app/src/main/jniLibs/arm64-v8a/` directory before building the wrapper. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
+
 ---
 
 ## Versioning & Git Tagging System
