@@ -160,7 +160,7 @@ It builds the C# engine as a NativeAOT shared library and the Rust TUI runtime f
 - `libCrawlCipher.Core.so`
 - `libcrawlcipher_runtime.so`
 
-Copy both files into the Android wrapper repository's `app/src/main/jniLibs/arm64-v8a/` directory before building the wrapper. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
+Copy both files into `CrawlCipher-Android/app/src/main/jniLibs/arm64-v8a/` before building the Android wrapper. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
 
 ---
 
