@@ -15,6 +15,13 @@ if ! command -v dotnet >/dev/null 2>&1; then
     exit 1
 fi
 
+DOTNET_SDK_VERSION="$(dotnet --version)"
+if [[ "${DOTNET_SDK_VERSION%%.*}" != "10" ]]; then
+    echo "ERROR: .NET SDK 10.x is required for the Android NativeAOT build." >&2
+    echo "Found .NET SDK ${DOTNET_SDK_VERSION}." >&2
+    exit 1
+fi
+
 if ! command -v cargo >/dev/null 2>&1; then
     echo "ERROR: Rust and Cargo are required to build the Android TUI executable." >&2
     exit 1
@@ -48,8 +55,12 @@ CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-rpath,\$ORIGIN" \
         --bin "${BIN_NAME}" \
         --target aarch64-linux-android
 
-rm -rf "${OUTPUT_DIR}"
 mkdir -p "${OUTPUT_DIR}"
+rm -f \
+    "${OUTPUT_DIR}/libCrawlCipher.Core.so" \
+    "${OUTPUT_DIR}/${BIN_NAME}" \
+    "${OUTPUT_DIR}/run.sh" \
+    "${OUTPUT_DIR}/libcrawlcipher_runtime.so"
 
 cp "${ROOT_DIR}/CrawlCipher.Core/bin/Release/net10.0/android-arm64/publish/CrawlCipher.Core.so" \
     "${OUTPUT_DIR}/libCrawlCipher.Core.so"
@@ -72,8 +83,7 @@ echo "  ${BIN_NAME} (executable)"
 echo "  libCrawlCipher.Core.so (shared library)"
 echo "  run.sh (launcher)"
 echo
-echo "Usage:"
-echo "  Termux/Acode: Copy the folder to device and run ./run.sh"
-echo "  Wrapper (embedded APK jniLibs/arm64-v8a/):"
-echo "    cp ${OUTPUT_DIR}/${BIN_NAME} <app>/src/main/jniLibs/arm64-v8a/lib${BIN_NAME}.so"
-echo "    cp ${OUTPUT_DIR}/libCrawlCipher.Core.so <app>/src/main/jniLibs/arm64-v8a/libCrawlCipher.Core.so"
+echo "To run in an Android shell environment, copy the output folder to the device and run:"
+echo "  ./run.sh"
+echo
+echo "These outputs are not compatible with the wrapper's current Rust shared-library integration."
