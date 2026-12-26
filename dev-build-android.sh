@@ -48,7 +48,7 @@ dotnet publish "${ROOT_DIR}/CrawlCipher.Core/CrawlCipher.Core.csproj" \
 
 CC_aarch64_linux_android="${ANDROID_CLANG}" \
 CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${ANDROID_CLANG}" \
-CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-rpath,\$ORIGIN" \
+CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-rpath,\$ORIGIN -C link-arg=-Wl,-soname,libcrawlcipher_runtime.so" \
     cargo build \
         --manifest-path "${ROOT_DIR}/CrawlCipher.Tui/Cargo.toml" \
         --release \
