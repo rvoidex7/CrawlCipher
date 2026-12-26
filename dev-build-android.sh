@@ -53,6 +53,7 @@ CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-rpath,\$ORIGIN" \
         --manifest-path "${ROOT_DIR}/CrawlCipher.Tui/Cargo.toml" \
         --release \
         --bin "${BIN_NAME}" \
+        --lib \
         --target aarch64-linux-android
 
 mkdir -p "${OUTPUT_DIR}"
@@ -66,6 +67,8 @@ cp "${ROOT_DIR}/CrawlCipher.Core/bin/Release/net10.0/android-arm64/publish/Crawl
     "${OUTPUT_DIR}/libCrawlCipher.Core.so"
 cp "${ROOT_DIR}/CrawlCipher.Tui/target/aarch64-linux-android/release/${BIN_NAME}" \
     "${OUTPUT_DIR}/${BIN_NAME}"
+cp "${ROOT_DIR}/CrawlCipher.Tui/target/aarch64-linux-android/release/libcrawlcipher_runtime.so" \
+    "${OUTPUT_DIR}/libcrawlcipher_runtime.so"
 chmod +x "${OUTPUT_DIR}/${BIN_NAME}"
 
 cat > "${OUTPUT_DIR}/run.sh" <<'EOF'
@@ -81,9 +84,10 @@ echo
 echo "Android ARM64 build completed in ${OUTPUT_DIR}:"
 echo "  ${BIN_NAME} (executable)"
 echo "  libCrawlCipher.Core.so (shared library)"
+echo "  libcrawlcipher_runtime.so (wrapper cdylib)"
 echo "  run.sh (launcher)"
 echo
 echo "To run in an Android shell environment, copy the output folder to the device and run:"
 echo "  ./run.sh"
 echo
-echo "These outputs are not compatible with the wrapper's current Rust shared-library integration."
+echo "For CrawlCipher-Android, copy the two shared libraries into jniLibs/arm64-v8a/."
