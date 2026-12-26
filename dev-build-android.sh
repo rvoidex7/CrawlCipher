@@ -46,6 +46,7 @@ CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-rpath,\$ORIGIN" \
         --manifest-path "${ROOT_DIR}/CrawlCipher.Tui/Cargo.toml" \
         --release \
         --bin "${BIN_NAME}" \
+        --lib \
         --target aarch64-linux-android
 
 rm -rf "${OUTPUT_DIR}"
@@ -55,6 +56,8 @@ cp "${ROOT_DIR}/CrawlCipher.Core/bin/Release/net10.0/android-arm64/publish/Crawl
     "${OUTPUT_DIR}/libCrawlCipher.Core.so"
 cp "${ROOT_DIR}/CrawlCipher.Tui/target/aarch64-linux-android/release/${BIN_NAME}" \
     "${OUTPUT_DIR}/${BIN_NAME}"
+cp "${ROOT_DIR}/CrawlCipher.Tui/target/aarch64-linux-android/release/libcrawlcipher_runtime.so" \
+    "${OUTPUT_DIR}/libcrawlcipher_runtime.so"
 chmod +x "${OUTPUT_DIR}/${BIN_NAME}"
 
 cat > "${OUTPUT_DIR}/run.sh" <<'EOF'
@@ -70,10 +73,11 @@ echo
 echo "Android ARM64 build completed in ${OUTPUT_DIR}:"
 echo "  ${BIN_NAME} (executable)"
 echo "  libCrawlCipher.Core.so (shared library)"
+echo "  libcrawlcipher_runtime.so (wrapper cdylib)"
 echo "  run.sh (launcher)"
 echo
 echo "Usage:"
 echo "  Termux/Acode: Copy the folder to device and run ./run.sh"
 echo "  Wrapper (embedded APK jniLibs/arm64-v8a/):"
-echo "    cp ${OUTPUT_DIR}/${BIN_NAME} <app>/src/main/jniLibs/arm64-v8a/lib${BIN_NAME}.so"
 echo "    cp ${OUTPUT_DIR}/libCrawlCipher.Core.so <app>/src/main/jniLibs/arm64-v8a/libCrawlCipher.Core.so"
+echo "    cp ${OUTPUT_DIR}/libcrawlcipher_runtime.so <app>/src/main/jniLibs/arm64-v8a/libcrawlcipher_runtime.so"
