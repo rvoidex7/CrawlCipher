@@ -46,17 +46,6 @@ https://github.com/user-attachments/assets/2ccbec21-18a8-448a-ae41-9b4ea0812624
 
 ---
 
-## Quick Start
-
-> **The proprietary native engine is closed-source and not included in this repository.**
-> To run CrawlCipher, download the pre-packaged release which includes the compiled engine binary.
-
-**[Download from Releases](https://github.com/rvoidex7/CrawlCipher/releases)**
-
-Extract the archive and run the executable directly — no build step required.
-
----
-
 ## Project Description
 
 CrawlCipher is built around the concept of **Trustless Session Verification**. It ensures that sessions cannot be faked, pre-simulated, or manipulated by the client.
@@ -64,7 +53,7 @@ CrawlCipher is built around the concept of **Trustless Session Verification**. I
 ### 1. Entropy from Block Hash (Anti-Simulation)
 To prevent pre-calculation of optimal paths using known RNG seeds, the system initializes its core using the **latest Stellar Ledger Hash**.
 - Upon starting a session, the Rust client calls the Horizon API.
-- The fetched block hash is parsed into an `i64` integer and passed to the proprietary Native Engine via FFI.
+- The fetched block hash is parsed into an `i64` integer and passed to `CrawlCipher.Core` via FFI.
 - The session becomes inherently unpredictable yet completely deterministic given that specific seed.
 
 ### 2. Session Lock Mechanism (Soroban Smart Contract)
@@ -86,11 +75,11 @@ User statistics (Lifetime Kills, Max Length, Sessions Played) are written direct
 
 ```
 CrawlCipher/
+├── CrawlCipher.Core/         # C# engine source
 ├── CrawlCipher.Tui/          # Rust TUI frontend (ratatui)
 ├── smart-contracts/
 │   └── session-lock/         # Soroban smart contract (Rust/WASM)
 │       └── src/lib.rs        # lock_session / unlock_session / get_locked_assets
-├── core-binaries/            # Proprietary native engine (.so / .dll)
 ├── deploy_contract.sh        # Deploy script for Stellar Testnet
 └── install_stellar.sh        # Stellar CLI installer
 ```
@@ -144,7 +133,8 @@ stellar contract invoke \
 ## Building from Source
 
 > For developers who want to compile the Rust frontend themselves.
-> The proprietary engine binary must still be obtained from the [Releases](https://github.com/rvoidex7/CrawlCipher/releases) page and placed in `core-binaries/` before building.
+> The C# engine source is included in `CrawlCipher.Core/`. See `LICENSE` for the terms
+> that apply to the Core source and compiled outputs.
 > Full instructions: [docs/BUILD_INSTRUCTIONS.md](docs/BUILD_INSTRUCTIONS.md)
 
 ### Android ARM64 prototype
@@ -161,7 +151,7 @@ It builds the Rust TUI as an Android ARM64 executable and the C# engine as a Nat
 - `libCrawlCipher.Core.so` — NativeAOT engine loaded by the executable
 - `run.sh` — launcher that sets the library search path and runs `crawlcipher`
 
-Copy the output folder to an Android shell environment and run `./run.sh`. These outputs do not match the wrapper's current Rust shared-library integration and cannot be copied into its `jniLibs` directory as-is. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
+These outputs do not match the wrapper's current Rust shared-library integration and cannot be copied into its `jniLibs` directory as-is. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
 
 ---
 
@@ -169,8 +159,8 @@ Copy the output folder to an Android shell environment and run `./run.sh`. These
 
 CrawlCipher uses a dual-layer versioning scheme to support both end-users and developers working on specific components.
 
-### 1. Release Version (For Players/End-Users)
-Players can download fully compiled, ready-to-run releases from the **[Releases](https://github.com/rvoidex7/CrawlCipher/releases)** page.
+### 1. Release Version
+Project releases are published on the **[Releases](https://github.com/rvoidex7/CrawlCipher/releases)** page.
 *   Release versions follow standard SemVer format (e.g., `vX.Y.Z`).
 *   The current base release version is **`v0.2.0`**.
 
@@ -186,7 +176,10 @@ Only components with code changes will have their version bumped in a subsequent
 
 ## License
 
-- The Rust TUI (Frontend) and Soroban Smart Contracts are licensed under the **Apache License 2.0**.
-- The Pre-compiled Native Engine binaries (`core-binaries/`) are **Proprietary and All Rights Reserved**.
-
-See the `LICENSE` file for details.
+The Apache License 2.0 applies to all repository files except the source code in
+`CrawlCipher.Core/` and compiled outputs derived from it. All rights to those Core materials are reserved by `rvoidex7`; the only permissions granted
+are to read the Core source, compile it solely for verification, and inspect or compare
+compiled outputs solely to verify that they correspond to the published source. No other
+use is permitted, including making or running a game, modifying or redistributing the Core
+materials, or using them for AI training, fine-tuning, evaluation, or development. See
+`LICENSE` for the complete terms.
