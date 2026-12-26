@@ -301,6 +301,8 @@ impl Drop for NativeEngine {
         if !self.game_ptr.is_null() {
             unsafe { (self.destroy_fn)(self.game_ptr) };
         }
+        // NativeAOT's Android .so is not safe to dlclose; keep it mapped until process exit.
+        std::mem::forget(self._lib.clone());
     }
 }
 
