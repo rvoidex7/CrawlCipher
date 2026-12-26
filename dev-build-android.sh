@@ -15,6 +15,13 @@ if ! command -v dotnet >/dev/null 2>&1; then
     exit 1
 fi
 
+DOTNET_SDK_VERSION="$(dotnet --version)"
+if [[ "${DOTNET_SDK_VERSION%%.*}" != "10" ]]; then
+    echo "ERROR: .NET SDK 10.x is required for the Android NativeAOT build." >&2
+    echo "Found .NET SDK ${DOTNET_SDK_VERSION}." >&2
+    exit 1
+fi
+
 if ! command -v cargo >/dev/null 2>&1; then
     echo "ERROR: Rust and Cargo are required to build the Android TUI executable." >&2
     exit 1
@@ -46,15 +53,22 @@ CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-rpath,\$ORIGIN" \
         --manifest-path "${ROOT_DIR}/CrawlCipher.Tui/Cargo.toml" \
         --release \
         --bin "${BIN_NAME}" \
+        --lib \
         --target aarch64-linux-android
 
-rm -rf "${OUTPUT_DIR}"
 mkdir -p "${OUTPUT_DIR}"
+rm -f \
+    "${OUTPUT_DIR}/libCrawlCipher.Core.so" \
+    "${OUTPUT_DIR}/${BIN_NAME}" \
+    "${OUTPUT_DIR}/run.sh" \
+    "${OUTPUT_DIR}/libcrawlcipher_runtime.so"
 
 cp "${ROOT_DIR}/CrawlCipher.Core/bin/Release/net10.0/android-arm64/publish/CrawlCipher.Core.so" \
     "${OUTPUT_DIR}/libCrawlCipher.Core.so"
 cp "${ROOT_DIR}/CrawlCipher.Tui/target/aarch64-linux-android/release/${BIN_NAME}" \
     "${OUTPUT_DIR}/${BIN_NAME}"
+cp "${ROOT_DIR}/CrawlCipher.Tui/target/aarch64-linux-android/release/libcrawlcipher_runtime.so" \
+    "${OUTPUT_DIR}/libcrawlcipher_runtime.so"
 chmod +x "${OUTPUT_DIR}/${BIN_NAME}"
 
 cat > "${OUTPUT_DIR}/run.sh" <<'EOF'
@@ -70,10 +84,10 @@ echo
 echo "Android ARM64 build completed in ${OUTPUT_DIR}:"
 echo "  ${BIN_NAME} (executable)"
 echo "  libCrawlCipher.Core.so (shared library)"
+echo "  libcrawlcipher_runtime.so (wrapper cdylib)"
 echo "  run.sh (launcher)"
 echo
-echo "Usage:"
-echo "  Termux/Acode: Copy the folder to device and run ./run.sh"
-echo "  Wrapper (embedded APK jniLibs/arm64-v8a/):"
-echo "    cp ${OUTPUT_DIR}/${BIN_NAME} <app>/src/main/jniLibs/arm64-v8a/lib${BIN_NAME}.so"
-echo "    cp ${OUTPUT_DIR}/libCrawlCipher.Core.so <app>/src/main/jniLibs/arm64-v8a/libCrawlCipher.Core.so"
+echo "To run in an Android shell environment, copy the output folder to the device and run:"
+echo "  ./run.sh"
+echo
+echo "For CrawlCipher-Android, copy the two shared libraries into jniLibs/arm64-v8a/."
