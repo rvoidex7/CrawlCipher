@@ -155,12 +155,13 @@ An experimental Android build script is available for developers with .NET SDK 1
 ./dev-build-android.sh
 ```
 
-It builds the C# engine as a NativeAOT shared library and the Rust TUI runtime for Android ARM64. The two outputs are placed in `output/android/`:
+It builds the Rust TUI as an Android ARM64 executable and the C# engine as a NativeAOT shared library. The output folder `output/android/` contains:
 
-- `libCrawlCipher.Core.so`
-- `libcrawlcipher_runtime.so`
+- `crawlcipher` — Android ARM64 executable
+- `libCrawlCipher.Core.so` — NativeAOT engine loaded by the executable
+- `run.sh` — launcher that sets the library search path and runs `crawlcipher`
 
-Copy both files into `CrawlCipher-Android/app/src/main/jniLibs/arm64-v8a/` before building the Android wrapper. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
+Copy the output folder to an Android shell environment and run `./run.sh`. These outputs do not match the wrapper's current Rust shared-library integration and cannot be copied into its `jniLibs` directory as-is. This NativeAOT Android path is an experimental prototype, separate from the normal Linux development/build flow; a successful build does not guarantee runtime compatibility on every Android device.
 
 ---
 
