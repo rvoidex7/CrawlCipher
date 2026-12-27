@@ -157,6 +157,13 @@ impl Drop for TerminalGuard {
     }
 }
 
+fn emit_signal(kind: &str, value: &str) {
+    use std::io::Write;
+    let mut out = stdout();
+    let _ = write!(out, "\x1b]CC;{kind}={value}\x07");
+    let _ = out.flush();
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     #[cfg(target_os = "android")]
@@ -178,6 +185,8 @@ async fn main() -> Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     // Play cinematics
+    emit_signal("P", "0");
+    emit_signal("U", "splash");
     let _ = splash_screen_2::run(&mut terminal);
     let _ = splash_screen_1::run(&mut terminal);
 
@@ -190,6 +199,8 @@ async fn main() -> Result<()> {
     if STOP_REQUESTED.load(Ordering::Relaxed) {
         break 'app_loop;
     }
+    emit_signal("P", "0");
+    emit_signal("U", "menu");
 
     // Reset menu to main state on app restart
     // Get real terminal size FIRST so grid dimensions are correct before placing snake
@@ -477,6 +488,7 @@ async fn main() -> Result<()> {
 
     // Camera Smoothing Variables (f64 for precision)
     let mut state = simulation.get_simulation_state();
+    let mut last_phase = -1;
     let mut player = simulation.get_player_state(state.local_player_id);
     let mut camera_x = player.focused_x as f64;
     let mut camera_y = player.focused_y as f64;
@@ -498,7 +510,10 @@ async fn main() -> Result<()> {
 
                 if show_inventory {
                     match key.code {
-                        KeyCode::Esc | KeyCode::Char('i') | KeyCode::Char('I') => show_inventory = false,
+                        KeyCode::Esc | KeyCode::Char('i') | KeyCode::Char('I') => {
+                            show_inventory = false;
+                            emit_signal("U", "playing");
+                        }
                         KeyCode::Up | KeyCode::Char('w') => {
                             if inventory_index > 0 { inventory_index -= 1; }
                         }
@@ -553,6 +568,7 @@ async fn main() -> Result<()> {
 
                     if key.code == KeyCode::Char('i') || key.code == KeyCode::Char('I') {
                         show_inventory = true;
+                        emit_signal("U", "inventory");
                         inventory_index = 0;
                         // Reset input handler to stop movement if any pending
                         input_handler.reset();
@@ -576,6 +592,10 @@ async fn main() -> Result<()> {
 
         // Refresh State
         state = simulation.get_simulation_state();
+        if state.simulation_state != last_phase {
+            emit_signal("P", &state.simulation_state.to_string());
+            last_phase = state.simulation_state;
+        }
         player = simulation.get_player_state(state.local_player_id);
 
         // Smooth Camera Logic
