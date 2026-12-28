@@ -390,9 +390,11 @@ namespace CrawlCipher.Core
                 case 0: // Direction change
                     if (param1 >= 0 && param1 <= 7)
                     {
-                        var player = _players.FirstOrDefault(p => p.Id == _localPlayerId);
-                        if (player != null) player.IsIdle = false; // Trigger movement
-                        ChangeDirection(_localPlayerId, (Direction)param1);
+                        if (ChangeDirection(_localPlayerId, (Direction)param1))
+                        {
+                            var player = _players.FirstOrDefault(p => p.Id == _localPlayerId);
+                            if (player != null) player.IsIdle = false; // Trigger movement only if the turn is legal
+                        }
                     }
                     break;
                 case 1: // Fire weapon
@@ -909,17 +911,7 @@ namespace CrawlCipher.Core
             byte mask = 0;
             for (int i = 0; i < 8; i++)
             {
-                var dir = (Direction)i;
-                // Prevent 180 degree turn
-                int opposite = ((int)p.CurrentDirection + 4) % 8;
-                if (i == opposite) continue;
-
-                byte cost = DirectionHelper.CalculateTurnCost(
-                    p.LastDirection, dir, _config.Turn45Cost, _config.Turn90Cost, _config.TurnSharpCost);
-
-                // Check Energy
-                // For Straight move (cost 0), we don't need check, but logic holds (Energy >= 0)
-                if (HasEnoughEnergy(p, cost))
+                if (CanMoveInDirection(p, (Direction)i, out _))
                 {
                     mask |= (byte)(1 << i);
                 }

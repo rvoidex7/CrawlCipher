@@ -45,24 +45,45 @@ namespace CrawlCipher.Core
             }
         }
 
-        private void ChangeDirection(int playerId, Direction newDir)
+        private bool CanMoveInDirection(Player p, Direction dir, out byte cost)
         {
-            var player = _players.FirstOrDefault(p => p.Id == playerId);
-            if (player == null || !player.IsAlive || player.IsStunned) return;
+            cost = 0;
+            if (p == null || !p.IsAlive || p.IsStunned) return false;
 
             // Prevent 180 degree turn (opposite direction)
             // Directions are 0-7. Opposite is (dir + 4) % 8.
-            int opposite = ((int)player.CurrentDirection + 4) % 8;
-            if ((int)newDir == opposite) return;
+            int opposite = ((int)p.CurrentDirection + 4) % 8;
+            if ((int)dir == opposite) return false;
 
-            byte cost = DirectionHelper.CalculateTurnCost(
-                player.LastDirection, newDir, _config.Turn45Cost, _config.Turn90Cost, _config.TurnSharpCost);
+            cost = DirectionHelper.CalculateTurnCost(
+                p.LastDirection, dir, _config.Turn45Cost, _config.Turn90Cost, _config.TurnSharpCost);
+            if (!HasEnoughEnergy(p, cost)) return false;
 
-            if (HasEnoughEnergy(player, cost))
+            var (dx, dy) = DirectionHelper.ToDelta(dir);
+            int newX = p.Body[0].X + dx;
+            int newY = p.Body[0].Y + dy;
+            if (!_config.EnableWalls)
             {
-                if (cost > 0) ConsumeEnergy(player, cost);
-                player.CurrentDirection = newDir;
+                newX = ((newX % _config.GridWidth) + _config.GridWidth) % _config.GridWidth;
+                newY = ((newY % _config.GridHeight) + _config.GridHeight) % _config.GridHeight;
             }
+
+            if (!IsPositionEmpty(newX, newY, p.Id)) return false;
+            for (int i = 1; i < p.Body.Count; i++)
+            {
+                if (p.Body[i].X == newX && p.Body[i].Y == newY) return false;
+            }
+            return true;
+        }
+
+        private bool ChangeDirection(int playerId, Direction newDir)
+        {
+            var player = _players.FirstOrDefault(p => p.Id == playerId);
+            if (player == null || !CanMoveInDirection(player, newDir, out byte cost)) return false;
+
+            if (cost > 0) ConsumeEnergy(player, cost);
+            player.CurrentDirection = newDir;
+            return true;
         }
 
         private void MovePlayer(Player player)
