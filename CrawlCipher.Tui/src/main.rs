@@ -510,14 +510,14 @@ async fn main() -> Result<()> {
 
                 if show_inventory {
                     match key.code {
-                        KeyCode::Esc | KeyCode::Char('i') | KeyCode::Char('I') => {
+                        KeyCode::Char('i') | KeyCode::Char('I') => {
                             show_inventory = false;
                             emit_signal("U", "playing");
                         }
-                        KeyCode::Up | KeyCode::Char('w') => {
+                        KeyCode::Up => {
                             if inventory_index > 0 { inventory_index -= 1; }
                         }
-                        KeyCode::Down | KeyCode::Char('s') => {
+                        KeyCode::Down => {
                             let count = simulation.get_backpack(player.id).len();
                             if inventory_index < count.saturating_sub(1) { inventory_index += 1; }
                         }
@@ -529,21 +529,7 @@ async fn main() -> Result<()> {
                             let jump = if key.modifiers.contains(KeyModifiers::SHIFT) { 1 } else { 0 };
                             simulation.process_input(3, jump, 0);
                         }
-                        KeyCode::Char('e') | KeyCode::Char('E') | KeyCode::Enter => {
-                            let backpack = simulation.get_backpack(player.id);
-                            let grouped = crate::inventory_ui::group_backpack(&backpack);
-                            if let Some(group) = grouped.get(inventory_index) {
-                                simulation.equip_item(player.id, &group.first_id, player.focused_segment, 1); // 1 = Right (default)
-                            }
-                        }
-                        KeyCode::Char('x') | KeyCode::Char('X') => {
-                            let backpack = simulation.get_backpack(player.id);
-                            let grouped = crate::inventory_ui::group_backpack(&backpack);
-                            if let Some(group) = grouped.get(inventory_index) {
-                                simulation.equip_item(player.id, &group.first_id, player.focused_segment, 0); // 0 = Left
-                            }
-                        }
-                        KeyCode::Char('c') | KeyCode::Char('C') => {
+                        KeyCode::Enter => {
                             let backpack = simulation.get_backpack(player.id);
                             let grouped = crate::inventory_ui::group_backpack(&backpack);
                             if let Some(group) = grouped.get(inventory_index) {

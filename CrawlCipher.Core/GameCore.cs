@@ -582,7 +582,8 @@ namespace CrawlCipher.Core
             if (segmentIndex >= player.BodyWeapons.Count) return false;
 
             var slot = player.BodyWeapons[segmentIndex];
-            if (slot.Type != WeaponType.None) return false;
+            // Replace any equipped item on this segment by returning it to the backpack first.
+            if (slot.Type != WeaponType.None && !UnequipItem(playerId, segmentIndex)) return false;
 
             WeaponType wType = item.AssetCode switch
             {
