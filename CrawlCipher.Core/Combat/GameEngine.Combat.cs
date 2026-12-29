@@ -69,45 +69,6 @@ namespace CrawlCipher.Core
             _bullets.Add(new Bullet(wx, wy, weaponDir, player.Id, range, damage));
         }
 
-        private void AttachWeapon(int playerId, int sideInt)
-        {
-            var player = _players.FirstOrDefault(p => p.Id == playerId);
-            if (player == null || !player.IsAlive) return;
-
-            // 1. Verify Energy Requirements
-            // Mounting a new weapon to the chassis requires a base cost of 7 energy.
-            if (!HasEnoughEnergy(player, 7))
-            {
-                player.LastActionStatus = 2; // Error Code 2: Insufficient Energy
-                return;
-            }
-
-            int fi = Math.Min(player.FocusedSegment, player.Body.Count - 1);
-            var weapon = player.BodyWeapons[fi];
-
-            // 2. Equip Hardware
-            // We only attach if the slot is currently empty.
-            if (weapon.Type == WeaponType.None)
-            {
-                ConsumeEnergy(player, 7);
-
-                // Default sandbox attach mounts a standard Pistol.
-                weapon.Type = WeaponType.Pistol;
-                weapon.Ammo = WeaponStats.Get(WeaponType.Pistol).ammo; // 12 durability units
-                weapon.Side = (sideInt == 1) ? WeaponSide.Right : WeaponSide.Left;
-                
-                // WeaponData is a class reference, so updating the fields directly
-                // mutates the player.BodyWeapons parallel list item.
-
-                player.LastActionStatus = 1; // Success Code 1: Attached
-            }
-            else
-            {
-                player.LastActionStatus = 3; // Error Code 3: Already has weapon
-            }
-        }
-
-
         private Direction GetSegmentDirection(Player p, int index)
         {
             // The head segment (index 0) always moves in the player's active command direction.

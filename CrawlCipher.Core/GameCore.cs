@@ -412,8 +412,7 @@ namespace CrawlCipher.Core
                 case 5: // Start game
                     StartGame(param1);
                     break;
-                case 6: // Weapon attach (param1 = segment index)
-                    // AttachWeapon(_localPlayerId, param1); // Deprecated by Inventory System
+                case 6: // Deprecated weapon attach; inventory handles equipping now
                     break;
                 case 7: // Pause toggle
                     TogglePause();
@@ -437,10 +436,6 @@ namespace CrawlCipher.Core
             }
         }
 
-
-        // ===== Focus =====
-
-        // ===== Focus =====
 
         // ===== Focus =====
         // ShiftFocus(playerId, towardsHead, jumpToExtremity)
