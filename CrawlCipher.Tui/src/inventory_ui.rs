@@ -40,7 +40,7 @@ pub fn render_inventory(
 ) {
     let block = Block::default()
         .borders(Borders::ALL)
-        .title(" INVENTORY - [Enter] Equip | [U] Unequip | [A/Z] Focus | [I] Close ")
+        .title(" INVENTORY - [Enter] Equip | [U] Unequip | [A] Head / [Z] Tail | [I] Close ")
         .style(Style::default().bg(Color::DarkGray).fg(Color::White));
 
     let list_items: Vec<ListItem> = grouped_backpack

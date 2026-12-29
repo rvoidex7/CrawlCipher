@@ -746,11 +746,6 @@ fn handle_key_event(
         KeyCode::Left => input_handler.handle_key_direction(-1, 0),
         KeyCode::Right => input_handler.handle_key_direction(1, 0),
 
-        // WASD (A is reserved for focus)
-        KeyCode::Char('w') | KeyCode::Char('W') => input_handler.handle_key_direction(0, -1),
-        KeyCode::Char('s') | KeyCode::Char('S') => input_handler.handle_key_direction(0, 1),
-        KeyCode::Char('d') | KeyCode::Char('D') => input_handler.handle_key_direction(1, 0),
-
         // Focus: A = towards head, Z = towards tail
         KeyCode::Char('a') | KeyCode::Char('A') => {
             let jump = if key.modifiers.contains(KeyModifiers::SHIFT) { 1 } else { 0 };
@@ -772,10 +767,6 @@ fn handle_key_event(
 
         // Pause / Resume
         KeyCode::Esc => simulation.process_input(7, 0, 0),
-
-        // Weapon Attach: X (Left), C (Right)
-        KeyCode::Char('x') | KeyCode::Char('X') => simulation.process_input(6, 0, 0), // Side 0 = Left
-        KeyCode::Char('c') | KeyCode::Char('C') => simulation.process_input(6, 1, 0), // Side 1 = Right
 
         _ => {}
     }

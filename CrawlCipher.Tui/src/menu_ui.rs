@@ -816,7 +816,7 @@ impl MenuUI {
             return;
         }
 
-        // User IS actively steering with arrow/WASD keys: scan for nearest item
+        // User IS actively steering with menu navigation keys: scan for nearest item
         // in the current steering direction and update focus.
         if !self.snake.user_steering { return; }
 
@@ -1740,7 +1740,7 @@ fn render_manual(frame: &mut Frame, area: Rect) {
         Line::from(format!("  Smart Contract       : contract-v{}", env!("CONTRACT_VERSION"))),
         Line::from(""),
         Line::from(Span::styled("CONTROLS", Style::default().add_modifier(Modifier::BOLD))),
-        Line::from("  W, A, S, D / Arrows  : Move"),
+        Line::from("  Arrow Keys           : Move"),
         Line::from("  Release Keys         : Idle (Regenerates Energy)"),
         Line::from("  I                    : Open Inventory"),
         Line::from("  Spacebar             : Fire Weapon"),
@@ -1748,6 +1748,7 @@ fn render_manual(frame: &mut Frame, area: Rect) {
         Line::from("  P                    : Toggle Autopilot (Continuous Move)"),
         Line::from("  A / Z                : Focus Target Head / Tail"),
         Line::from("  ESC                  : Pause Simulation"),
+        Line::from("  M                    : Return to Main Menu (Paused / Game Over)"),
         Line::from(""),
         Line::from(Span::styled("CRYPTOGRAPHIC MECHANICS", Style::default().add_modifier(Modifier::BOLD))),
         Line::from("  1. Entropy: Seed is derived from the latest Stellar Ledger Hash."),
