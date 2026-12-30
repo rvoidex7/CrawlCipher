@@ -421,6 +421,18 @@ namespace CrawlCipher.Core
             }
             newHeadSegments.Reverse(); // Head is first
 
+            // Resolve interactions step by step before the body collapses, so collectors keep their pre-dash zones.
+            int savedHeadX = player.Body[0].X;
+            int savedHeadY = player.Body[0].Y;
+            for (int i = newHeadSegments.Count - 1; i >= 0; i--)
+            {
+                player.Body[0].X = newHeadSegments[i].X;
+                player.Body[0].Y = newHeadSegments[i].Y;
+                CheckFoodCollection();
+            }
+            player.Body[0].X = savedHeadX;
+            player.Body[0].Y = savedHeadY;
+
             // 2. Construct new body positions
             var newBody = new List<SnakeSegment>();
             newBody.AddRange(newHeadSegments);
