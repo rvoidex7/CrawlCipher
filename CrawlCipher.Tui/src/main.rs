@@ -108,8 +108,16 @@ struct Args {
     show_ghost_trail: bool,
 
     /// Show valid move indicators (-)
-    #[arg(long, default_value = "true", action = clap::ArgAction::Set)]
+    #[arg(long, default_value = "false", action = clap::ArgAction::Set)]
     show_move_indicators: bool,
+
+    /// Distance from head for valid move indicators
+    #[arg(long, default_value = "2")]
+    move_indicator_distance: i32,
+
+    /// Show energy cost number on valid move indicators
+    #[arg(long, default_value = "false", action = clap::ArgAction::Set)]
+    show_move_indicator_cost: bool,
 
     /// Snail Speed Divisor (1 = same as agent, 2 = half speed, etc.)
     #[arg(long, default_value = "2")]
@@ -497,6 +505,12 @@ async fn main() -> Result<()> {
     let mut show_inventory = false;
     let mut inventory_index = 0;
 
+    let mut availability_cells = vec![
+        ffi::CellInfo::default();
+        (state.grid_width * state.grid_height) as usize
+    ];
+    let mut last_availability = String::new();
+
     loop {
         if STOP_REQUESTED.load(Ordering::Relaxed) {
             break 'app_loop;
@@ -584,6 +598,21 @@ async fn main() -> Result<()> {
         }
         player = simulation.get_player_state(state.local_player_id);
 
+        let can_strike = {
+            let read = simulation.get_grid_cells(
+                &mut availability_cells, 0, 0, state.grid_width, state.grid_height,
+            ).min(availability_cells.len() as i32);
+            (0..read as usize).any(|i| {
+                availability_cells[i].cell_type == 10
+                    && availability_cells[i].player_id == player.id
+            })
+        };
+        let availability = format!("{}:{}", player.valid_moves_mask, if can_strike { 1 } else { 0 });
+        if availability != last_availability {
+            emit_signal("A", &availability);
+            last_availability = availability;
+        }
+
         // Smooth Camera Logic
         // Target is player focus
         let target_x = player.focused_x as f64;
@@ -642,11 +671,22 @@ async fn main() -> Result<()> {
         // If dead, they might not be on grid, but good to have.
         all_players.insert(player.id, player);
 
-        // Ghost indicators are controlled by CLI arg now (always on by default)
-        let show_indicators = args.show_move_indicators;
+        let indicators = args.show_move_indicators.then_some(ui::MoveIndicators {
+            distance: args.move_indicator_distance.max(1),
+            costs: if args.show_move_indicator_cost {
+                Some(ui::move_indicator_costs(
+                    player.last_direction,
+                    args.turn_cost_45,
+                    args.turn_cost_90,
+                    args.turn_cost_sharp,
+                ))
+            } else {
+                None
+            },
+        });
 
         terminal.draw(|f| {
-            ui::render(f, &state, &player, &all_players, &simulation, args.grid_visible, camera_x, camera_y.round() as i32, show_indicators, &profile_stats, &config, &bg, show_inventory, inventory_index, args.energy_body_indicator);
+            ui::render(f, &state, &player, &all_players, &simulation, args.grid_visible, camera_x, camera_y.round() as i32, indicators, &profile_stats, &config, &bg, show_inventory, inventory_index, args.energy_body_indicator);
         })?;
     }
 

@@ -18,6 +18,37 @@ use crate::background::BackgroundPattern;
 
 // ===== Main Render Function =====
 
+#[derive(Clone, Copy)]
+pub struct MoveIndicators {
+    pub distance: i32,
+    pub costs: Option<[i32; 8]>,
+}
+
+pub fn move_indicator_costs(last_direction: i32, c45: i32, c90: i32, csharp: i32) -> [i32; 8] {
+    let mut costs = [0; 8];
+    for d in 0..8usize {
+        let diff = (d as i32 - last_direction).abs();
+        costs[d] = match diff.min(8 - diff) {
+            0 => 0,
+            1 => c45,
+            2 => c90,
+            _ => csharp,
+        };
+    }
+    costs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::move_indicator_costs;
+
+    #[test]
+    fn indicator_costs_follow_shortest_turn() {
+        assert_eq!(move_indicator_costs(0, 2, 5, 12), [0, 2, 5, 12, 12, 12, 5, 2]);
+        assert_eq!(move_indicator_costs(7, 2, 5, 12), [2, 5, 12, 12, 12, 5, 2, 0]);
+    }
+}
+
 pub fn render(
     frame: &mut Frame,
     state: &SimulationState,
@@ -27,7 +58,7 @@ pub fn render(
     show_grid: bool,
     cam_x: f64,
     cam_y: i32,
-    show_ghost: bool,
+    indicators: Option<MoveIndicators>,
     profile_stats: &Option<ProfileStats>,
     config: &AppConfig,
     background: &BackgroundPattern,
@@ -39,9 +70,9 @@ pub fn render(
 
     // Check aspect ratio to determine layout mode
     if size.width > 120 {
-        render_horizontal_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, show_ghost, background, show_inventory, inventory_index, energy_body_indicator);
+        render_horizontal_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, show_inventory, inventory_index, energy_body_indicator);
     } else {
-        render_vertical_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, show_ghost, background, show_inventory, inventory_index, energy_body_indicator);
+        render_vertical_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, show_inventory, inventory_index, energy_body_indicator);
     }
 
     // Boss Warning
@@ -76,7 +107,7 @@ fn render_horizontal_layout(
     show_grid: bool,
     cam_x: f64,
     cam_y: i32,
-    show_ghost: bool,
+    indicators: Option<MoveIndicators>,
     background: &BackgroundPattern,
     show_inventory: bool,
     inventory_index: usize,
@@ -94,7 +125,7 @@ fn render_horizontal_layout(
         .split(area);
 
     render_compact_sidebar(frame, chunks[0], state, player);
-    render_game_grid(frame, chunks[1], state, player, all_players, game, show_grid, cam_x, cam_y, show_ghost, background, energy_body_indicator);
+    render_game_grid(frame, chunks[1], state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
 
     if show_inventory {
         let backpack = game.get_backpack(player.id);
@@ -118,7 +149,7 @@ fn render_vertical_layout(
     show_grid: bool,
     cam_x: f64,
     cam_y: i32,
-    show_ghost: bool,
+    indicators: Option<MoveIndicators>,
     background: &BackgroundPattern,
     show_inventory: bool,
     inventory_index: usize,
@@ -136,7 +167,7 @@ fn render_vertical_layout(
         .split(area);
 
     render_top_statusbar_content(frame, chunks[0], state, player);
-    render_game_grid(frame, chunks[1], state, player, all_players, game, show_grid, cam_x, cam_y, show_ghost, background, energy_body_indicator);
+    render_game_grid(frame, chunks[1], state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
 
     if show_inventory {
         let backpack = game.get_backpack(player.id);
@@ -310,7 +341,7 @@ fn render_game_grid(
     show_grid: bool,
     cam_x: f64,
     cam_y: i32,
-    show_ghost: bool,
+    indicators: Option<MoveIndicators>,
     background: &BackgroundPattern,
     energy_body_indicator: bool,
 ) {
@@ -559,24 +590,22 @@ fn render_game_grid(
     }
 
     // Render Valid Move Ghosts (-)
-    if show_ghost {
+    if let Some(indicators) = indicators {
         let ghost_style = Style::default().fg(Color::DarkGray);
         let head_x = player.x;
         let head_y = player.y;
-        let current_dir = player.current_direction;
 
         let deltas = [
             (0, -1), (1, -1), (1, 0), (1, 1),
             (0, 1), (-1, 1), (-1, 0), (-1, -1)
         ];
 
-        for d in 0..8 {
+        for d in 0..8usize {
             if (player.valid_moves_mask >> d) & 1 == 0 { continue; }
-            if d == current_dir { continue; }
 
             let (dx, dy) = deltas[d as usize];
-            let tx = head_x + dx * 2;
-            let ty = head_y + dy * 2;
+            let tx = head_x + dx * indicators.distance;
+            let ty = head_y + dy * indicators.distance;
 
             let lx = if state.enable_walls != 0 { tx - view_x } else { (tx - view_x).rem_euclid(state.grid_width) };
             let ly = if state.enable_walls != 0 { ty - view_y } else { (ty - view_y).rem_euclid(state.grid_height) };
@@ -588,9 +617,12 @@ fn render_game_grid(
                 if base_x >= grid_rect.x as i32 && (base_x as u16 + 1) < grid_rect.x + grid_rect.width && screen_y < grid_rect.y + grid_rect.height {
                     let idx = (ly * view_w + lx) as usize;
                     if idx < cells.len() && cells[idx].cell_type == 0 {
-                        let sym = match d {
-                            1 | 2 | 3 => "- ",
-                            _ => " -",
+                        let sym = match indicators.costs {
+                            Some(costs) => format!("{:>2}", costs[d].min(99)),
+                            None => match d {
+                                1 | 2 | 3 => "- ".to_string(),
+                                _ => " -".to_string(),
+                            },
                         };
                         buf.set_string(base_x as u16, screen_y, sym, ghost_style);
                     }
