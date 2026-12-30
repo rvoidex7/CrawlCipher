@@ -59,20 +59,7 @@ namespace CrawlCipher.Core
                 p.LastDirection, dir, _config.Turn45Cost, _config.Turn90Cost, _config.TurnSharpCost);
             if (!HasEnoughEnergy(p, cost)) return false;
 
-            var (dx, dy) = DirectionHelper.ToDelta(dir);
-            int newX = p.Body[0].X + dx;
-            int newY = p.Body[0].Y + dy;
-            if (!_config.EnableWalls)
-            {
-                newX = ((newX % _config.GridWidth) + _config.GridWidth) % _config.GridWidth;
-                newY = ((newY % _config.GridHeight) + _config.GridHeight) % _config.GridHeight;
-            }
-
-            if (!IsPositionEmpty(newX, newY, p.Id)) return false;
-            for (int i = 1; i < p.Body.Count; i++)
-            {
-                if (p.Body[i].X == newX && p.Body[i].Y == newY) return false;
-            }
+            // Obstacles and self-collisions are resolved as lethal hits in MovePlayer.
             return true;
         }
 
