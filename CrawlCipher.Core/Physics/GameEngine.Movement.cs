@@ -109,27 +109,7 @@ namespace CrawlCipher.Core
                 newY = ((newY % _config.GridHeight) + _config.GridHeight) % _config.GridHeight;
             }
 
-            // 4. Spatial Obstacle Collision Checks
-            // Evaluates if the target coordinate is occupied by walls, snails, or other players.
-            if (!IsPositionEmpty(newX, newY, player.Id))
-            {
-                player.IsAlive = false;
-                return;
-            }
-
-            // 5. Self-Collision Checks
-            // Checks if the head's new coordinate collides with any of the snake's own trailing segments.
-            // Starts at index 1 because the head (index 0) is relocating.
-            for (int i = 1; i < player.Body.Count; i++)
-            {
-                if (player.Body[i].X == newX && player.Body[i].Y == newY)
-                {
-                    player.IsAlive = false;
-                    return;
-                }
-            }
-
-            // 6. Relocate Head (Slither Step)
+            // 4. Relocate Head (Slither Step)
             // Inserts the new head segment at index 0. This temporarily increases the body list size by 1.
             player.Body.Insert(0, new SnakeSegment(newX, newY));
 
@@ -138,7 +118,7 @@ namespace CrawlCipher.Core
             // e.g. A rifle mounted on the 2nd segment (Index 1) must stay on Index 1 relative to the head.
             // As the coordinates flow down the Body list, the equipment remains mapped to the same index.
 
-            // 7. Resolve Growth vs Tail Truncation
+            // 5. Resolve Growth vs Tail Truncation
             if (player.ConsumePendingGrow())
             {
                 // Under growth: We preserve the tail segment, increasing total length by 1.
@@ -156,6 +136,21 @@ namespace CrawlCipher.Core
                 if (player.Body.Count > 0)
                 {
                     player.Body.RemoveAt(player.Body.Count - 1);
+                }
+            }
+
+            // 6. Collision Checks on the resulting position (after tail resolution)
+            if (!IsPositionEmpty(newX, newY, player.Id))
+            {
+                player.IsAlive = false;
+                return;
+            }
+            for (int i = 1; i < player.Body.Count; i++)
+            {
+                if (player.Body[i].X == newX && player.Body[i].Y == newY)
+                {
+                    player.IsAlive = false;
+                    return;
                 }
             }
 
