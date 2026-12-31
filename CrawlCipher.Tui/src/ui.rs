@@ -57,6 +57,17 @@ mod tests {
     }
 
     #[test]
+    fn bounded_world_hides_out_of_range_rulers_and_background() {
+        assert!(super::in_world_x(0, 87, true));
+        assert!(super::in_world_x(86, 87, true));
+        assert!(!super::in_world_x(87, 87, true));
+        assert!(super::in_world_y(49, 50, true));
+        assert!(!super::in_world_y(50, 50, true));
+        assert!(super::in_world_x(87, 87, false));
+        assert!(super::in_world_y(50, 50, false));
+    }
+
+    #[test]
     fn size_notice_renders_at_bottom_right() {
         let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 5)).unwrap();
         term.draw(|f| super::render_size_notice(f, (20, 5))).unwrap();
@@ -384,6 +395,14 @@ fn view_origin(
     )
 }
 
+fn in_world_x(world_x: i32, grid_w: i32, walls: bool) -> bool {
+    !walls || (world_x >= 0 && world_x < grid_w)
+}
+
+fn in_world_y(world_y: i32, grid_h: i32, walls: bool) -> bool {
+    !walls || (world_y >= 0 && world_y < grid_h)
+}
+
 fn render_game_grid(
     frame: &mut Frame,
     area: Rect,
@@ -423,6 +442,7 @@ fn render_game_grid(
     let view_w = (grid_rect.width / 2) as i32 + 1;
     let view_h = grid_rect.height as i32;
     
+    let walls = state.enable_walls != 0;
     let (view_x, view_y) = view_origin(
         cam_x_int,
         cam_y,
@@ -430,7 +450,7 @@ fn render_game_grid(
         view_h,
         state.grid_width,
         state.grid_height,
-        state.enable_walls != 0,
+        walls,
     );
 
     let buffer_size = (view_w * view_h) as usize;
@@ -449,6 +469,7 @@ fn render_game_grid(
     // 1. Top Column Headers (Split format)
     for cx in 0..view_w {
         let world_x = view_x + cx;
+        if !in_world_x(world_x, state.grid_width, walls) { continue; }
         let display_x = world_x.rem_euclid(state.grid_width);
         let col_str = to_excel_col(display_x);
         
@@ -490,6 +511,7 @@ fn render_game_grid(
     // 2. Left Row Headers (0, 1 ... 99)
     for cy in 0..view_h {
         let world_y = view_y + cy;
+        if !in_world_y(world_y, state.grid_height, walls) { continue; }
         let display_y = world_y.rem_euclid(state.grid_height);
         let row_str = format!("{:>width$}", display_y, width = (row_header_w as usize - 1));
         
@@ -526,6 +548,9 @@ fn render_game_grid(
 
         let world_x = view_x + cx as i32;
         let world_y = view_y + cy as i32;
+        if !in_world_x(world_x, state.grid_width, walls) || !in_world_y(world_y, state.grid_height, walls) {
+            continue;
+        }
         let cell = &cells[idx];
         
         // --- Resolving Cell Style (Background + Entity) ---
