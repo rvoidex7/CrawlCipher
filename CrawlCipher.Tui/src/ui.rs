@@ -143,6 +143,21 @@ pub fn render_size_notice(frame: &mut Frame, size: (u16, u16)) {
 // ===== Horizontal Layout (Landscape) =====
 // Left Sidebar (Ultra-Compact) + Right Game Grid
 
+fn centered_content_rect(area: Rect, state: &SimulationState) -> Rect {
+    if state.enable_walls == 0 { return area; }
+    let row_header_w = (state.grid_height.to_string().len() + 1) as u16;
+    let content_w = row_header_w + (state.grid_width.max(0) as u16) * 2;
+    let content_h = 2 + state.grid_height.max(0) as u16;
+
+    // Center each axis independently. When an axis doesn't fit, use full space on
+    // that axis (origin stays area.x/y) so shrinking never snaps the other axis.
+    let w = content_w.min(area.width);
+    let h = content_h.min(area.height);
+    let x = if content_w <= area.width { area.x + (area.width - content_w) / 2 } else { area.x };
+    let y = if content_h <= area.height { area.y + (area.height - content_h) / 2 } else { area.y };
+    Rect { x, y, width: w, height: h }
+}
+
 fn render_horizontal_layout(
     frame: &mut Frame,
     area: Rect,
@@ -171,7 +186,8 @@ fn render_horizontal_layout(
         .split(area);
 
     render_compact_sidebar(frame, chunks[0], state, player);
-    render_game_grid(frame, chunks[1], state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
+    let grid_area = centered_content_rect(chunks[1], state);
+    render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
 
     if show_inventory {
         let backpack = game.get_backpack(player.id);
@@ -213,7 +229,8 @@ fn render_vertical_layout(
         .split(area);
 
     render_top_statusbar_content(frame, chunks[0], state, player);
-    render_game_grid(frame, chunks[1], state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
+    let grid_area = centered_content_rect(chunks[1], state);
+    render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
 
     if show_inventory {
         let backpack = game.get_backpack(player.id);
