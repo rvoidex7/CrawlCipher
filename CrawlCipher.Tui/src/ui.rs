@@ -57,14 +57,14 @@ mod tests {
     }
 
     #[test]
-    fn bounded_world_hides_out_of_range_rulers_and_background() {
-        assert!(super::in_world_x(0, 87, true));
-        assert!(super::in_world_x(86, 87, true));
-        assert!(!super::in_world_x(87, 87, true));
-        assert!(super::in_world_y(49, 50, true));
-        assert!(!super::in_world_y(50, 50, true));
-        assert!(super::in_world_x(87, 87, false));
-        assert!(super::in_world_y(50, 50, false));
+    fn world_bounds_hide_out_of_range_rulers_and_background() {
+        assert!(super::in_world_x(0, 87));
+        assert!(super::in_world_x(86, 87));
+        assert!(!super::in_world_x(-1, 87));
+        assert!(!super::in_world_x(87, 87));
+        assert!(super::in_world_y(49, 50));
+        assert!(!super::in_world_y(-1, 50));
+        assert!(!super::in_world_y(50, 50));
     }
 
     #[test]
@@ -395,12 +395,12 @@ fn view_origin(
     )
 }
 
-fn in_world_x(world_x: i32, grid_w: i32, walls: bool) -> bool {
-    !walls || (world_x >= 0 && world_x < grid_w)
+fn in_world_x(world_x: i32, grid_w: i32) -> bool {
+    world_x >= 0 && world_x < grid_w
 }
 
-fn in_world_y(world_y: i32, grid_h: i32, walls: bool) -> bool {
-    !walls || (world_y >= 0 && world_y < grid_h)
+fn in_world_y(world_y: i32, grid_h: i32) -> bool {
+    world_y >= 0 && world_y < grid_h
 }
 
 fn render_game_grid(
@@ -469,9 +469,8 @@ fn render_game_grid(
     // 1. Top Column Headers (Split format)
     for cx in 0..view_w {
         let world_x = view_x + cx;
-        if !in_world_x(world_x, state.grid_width, walls) { continue; }
-        let display_x = world_x.rem_euclid(state.grid_width);
-        let col_str = to_excel_col(display_x);
+        if !in_world_x(world_x, state.grid_width) { continue; }
+        let col_str = to_excel_col(world_x);
         
         // Apply sub-grid char offset to header position
         let base_x = grid_rect.x as i32 + (cx as i32) * 2 - char_offset;
@@ -485,7 +484,7 @@ fn render_game_grid(
         if screen_x + 1 >= area.x + area.width { break; }
         
         // Highlight if focused column
-        let style = if display_x == player.focused_x {
+        let style = if world_x == player.focused_x {
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
         } else {
             header_style
@@ -511,15 +510,14 @@ fn render_game_grid(
     // 2. Left Row Headers (0, 1 ... 99)
     for cy in 0..view_h {
         let world_y = view_y + cy;
-        if !in_world_y(world_y, state.grid_height, walls) { continue; }
-        let display_y = world_y.rem_euclid(state.grid_height);
-        let row_str = format!("{:>width$}", display_y, width = (row_header_w as usize - 1));
+        if !in_world_y(world_y, state.grid_height) { continue; }
+        let row_str = format!("{:>width$}", world_y, width = (row_header_w as usize - 1));
         
         let screen_y = grid_rect.y + (cy as u16);
         if screen_y >= area.y + area.height { break; }
         
         // Highlight if focused row
-        let style = if display_y == player.focused_y {
+        let style = if world_y == player.focused_y {
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
         } else {
             header_style
@@ -548,7 +546,7 @@ fn render_game_grid(
 
         let world_x = view_x + cx as i32;
         let world_y = view_y + cy as i32;
-        if !in_world_x(world_x, state.grid_width, walls) || !in_world_y(world_y, state.grid_height, walls) {
+        if !in_world_x(world_x, state.grid_width) || !in_world_y(world_y, state.grid_height) {
             continue;
         }
         let cell = &cells[idx];
@@ -646,8 +644,8 @@ fn render_game_grid(
         let px = state.portal_x;
         let py = state.portal_y;
 
-        let lx = if state.enable_walls != 0 { px - view_x } else { (px - view_x).rem_euclid(state.grid_width) };
-        let ly = if state.enable_walls != 0 { py - view_y } else { (py - view_y).rem_euclid(state.grid_height) };
+        let lx = px - view_x;
+        let ly = py - view_y;
 
         if lx >= 0 && lx < view_w && ly >= 0 && ly < view_h {
             let base_x = grid_rect.x as i32 + (lx as i32) * 2 - char_offset;
@@ -683,8 +681,8 @@ fn render_game_grid(
             let tx = head_x + dx * indicators.distance;
             let ty = head_y + dy * indicators.distance;
 
-            let lx = if state.enable_walls != 0 { tx - view_x } else { (tx - view_x).rem_euclid(state.grid_width) };
-            let ly = if state.enable_walls != 0 { ty - view_y } else { (ty - view_y).rem_euclid(state.grid_height) };
+            let lx = tx - view_x;
+            let ly = ty - view_y;
 
             if lx >= 0 && lx < view_w && ly >= 0 && ly < view_h {
                 let base_x = grid_rect.x as i32 + (lx as i32) * 2 - char_offset;
