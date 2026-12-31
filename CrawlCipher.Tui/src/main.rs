@@ -172,6 +172,17 @@ fn emit_signal(kind: &str, value: &str) {
     let _ = out.flush();
 }
 
+fn note_size_change(
+    size: (u16, u16),
+    last_size: &mut Option<(u16, u16)>,
+    until: &mut Instant,
+) {
+    if *last_size != Some(size) {
+        *last_size = Some(size);
+        *until = Instant::now() + Duration::from_secs(3);
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     #[cfg(target_os = "android")]
@@ -201,6 +212,8 @@ async fn main() -> Result<()> {
     let mut menu = MenuUI::new();
     let mut menu_input_handler = input::InputHandler::new();
     let mut menu_input_timer = std::time::Instant::now();
+    let mut last_term_size: Option<(u16, u16)> = None;
+    let mut size_notice_until = Instant::now();
 
     // OUTER APP LOOP
     'app_loop: loop {
@@ -317,7 +330,14 @@ async fn main() -> Result<()> {
             }
         }
 
-        terminal.draw(|f| render_menu(f, f.size(), &menu))?;
+        terminal.draw(|f| {
+            let sz = (f.size().width, f.size().height);
+            note_size_change(sz, &mut last_term_size, &mut size_notice_until);
+            render_menu(f, f.size(), &menu);
+            if Instant::now() < size_notice_until {
+                ui::render_size_notice(f, sz);
+            }
+        })?;
 
         let start_frame = std::time::Instant::now();
         let frame_duration = Duration::from_millis(16); // ~60fps for smooth animation
@@ -686,7 +706,12 @@ async fn main() -> Result<()> {
         });
 
         terminal.draw(|f| {
+            let sz = (f.size().width, f.size().height);
+            note_size_change(sz, &mut last_term_size, &mut size_notice_until);
             ui::render(f, &state, &player, &all_players, &simulation, args.grid_visible, camera_x, camera_y.round() as i32, indicators, &profile_stats, &config, &bg, show_inventory, inventory_index, args.energy_body_indicator);
+            if Instant::now() < size_notice_until {
+                ui::render_size_notice(f, sz);
+            }
         })?;
     }
 

@@ -55,6 +55,15 @@ mod tests {
         assert_eq!(super::view_origin(100, 60, 40, 30, 87, 50, true), (48, 21));
         assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, false), (-15, -10));
     }
+
+    #[test]
+    fn size_notice_renders_at_bottom_right() {
+        let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 5)).unwrap();
+        term.draw(|f| super::render_size_notice(f, (20, 5))).unwrap();
+        let buf = term.backend().buffer();
+        let row: String = (0..20).map(|x| buf.get(x, 4).symbol()).collect();
+        assert_eq!(row.trim(), "20x5");
+    }
 }
 
 pub fn render(
@@ -100,6 +109,24 @@ pub fn render(
         let hash = game.get_replay_hash();
         render_game_over_overlay(frame, size, state, player, &hash);
     }
+}
+
+/// Transient terminal-size readout drawn in the bottom-right corner.
+pub fn render_size_notice(frame: &mut Frame, size: (u16, u16)) {
+    let text = format!(" {}x{} ", size.0, size.1);
+    let w = text.len() as u16;
+    let area = frame.size();
+    let rect = Rect {
+        x: area.x + area.width.saturating_sub(w),
+        y: area.y + area.height.saturating_sub(1),
+        width: w.min(area.width),
+        height: 1,
+    };
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(text).style(Style::default().bg(Color::Yellow).fg(Color::Black)),
+        rect,
+    );
 }
 
 // ===== Horizontal Layout (Landscape) =====
