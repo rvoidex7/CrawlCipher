@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>CrawlCipher.Core</AssemblyName>
     <RootNamespace>CrawlCipher.Core</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <OutputType>Library</OutputType>
   </PropertyGroup>
 
