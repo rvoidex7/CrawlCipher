@@ -47,6 +47,14 @@ mod tests {
         assert_eq!(move_indicator_costs(0, 2, 5, 12), [0, 2, 5, 12, 12, 12, 5, 2]);
         assert_eq!(move_indicator_costs(7, 2, 5, 12), [2, 5, 12, 12, 12, 5, 2, 0]);
     }
+
+    #[test]
+    fn view_origin_clamps_when_grid_smaller_than_view() {
+        assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, true), (0, 0));
+        assert_eq!(super::view_origin(50, 25, 40, 30, 87, 50, true), (30, 10));
+        assert_eq!(super::view_origin(100, 60, 40, 30, 87, 50, true), (48, 21));
+        assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, false), (-15, -10));
+    }
 }
 
 pub fn render(
@@ -331,6 +339,24 @@ fn to_excel_col(n: i32) -> String {
     s.chars().rev().collect()
 }
 
+fn view_origin(
+    cam_x: i32,
+    cam_y: i32,
+    view_w: i32,
+    view_h: i32,
+    grid_w: i32,
+    grid_h: i32,
+    walls: bool,
+) -> (i32, i32) {
+    if !walls {
+        return (cam_x - view_w / 2, cam_y - view_h / 2);
+    }
+    (
+        (cam_x - view_w / 2).clamp(0, (grid_w - view_w + 1).max(0)),
+        (cam_y - view_h / 2).clamp(0, (grid_h - view_h + 1).max(0)),
+    )
+}
+
 fn render_game_grid(
     frame: &mut Frame,
     area: Rect,
@@ -370,17 +396,15 @@ fn render_game_grid(
     let view_w = (grid_rect.width / 2) as i32 + 1;
     let view_h = grid_rect.height as i32;
     
-    let (view_x, view_y) = if state.enable_walls != 0 {
-        (
-            (cam_x_int - view_w / 2).max(0).min(state.grid_width - view_w + 1),
-            (cam_y - view_h / 2).max(0).min(state.grid_height - view_h + 1),
-        )
-    } else {
-        (
-            cam_x_int - view_w / 2,
-            cam_y - view_h / 2,
-        )
-    };
+    let (view_x, view_y) = view_origin(
+        cam_x_int,
+        cam_y,
+        view_w,
+        view_h,
+        state.grid_width,
+        state.grid_height,
+        state.enable_walls != 0,
+    );
 
     let buffer_size = (view_w * view_h) as usize;
     if buffer_size == 0 { return; }
