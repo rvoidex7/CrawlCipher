@@ -73,7 +73,7 @@ mod tests {
     fn both_modes_center_content_box() {
         let area = ratatui::layout::Rect { x: 0, y: 0, width: 80, height: 40 };
         let rect = super::centered_content_rect(area, 30, 30);
-        assert_eq!((rect.x, rect.y, rect.width, rect.height), (8, 4, 63, 32));
+        assert_eq!((rect.x, rect.y, rect.width, rect.height), (9, 4, 62, 32));
     }
 
     #[test]
@@ -164,7 +164,7 @@ pub fn render_size_notice(frame: &mut Frame, size: (u16, u16)) {
 // Left Sidebar (Ultra-Compact) + Right Game Grid
 
 fn centered_content_rect(area: Rect, grid_w: i32, grid_h: i32) -> Rect {
-    let row_header_w = (grid_h.max(0).to_string().len() + 1) as u16;
+    let row_header_w = grid_h.max(0).to_string().len().max(1) as u16;
     let content_w = row_header_w + (grid_w.max(0) as u16) * 2;
     let content_h = 2 + grid_h.max(0) as u16;
 
@@ -466,7 +466,7 @@ fn render_game_grid(
 
     if state.grid_width <= 0 || state.grid_height <= 0 { return; }
 
-    let row_header_w = (state.grid_height.to_string().len() + 1) as u16;
+    let row_header_w = state.grid_height.max(0).to_string().len().max(1) as u16;
     let col_header_h = 2;
 
     // Inner grid area
@@ -511,8 +511,23 @@ fn render_game_grid(
     let buf = frame.buffer_mut();
 
     // RENDER HEADERS
-    let header_style = Style::default().fg(Color::DarkGray);
-    
+    let header_style = Style::default().fg(Color::Black).bg(Color::DarkGray);
+    let focus_style = Style::default().fg(Color::Black).bg(Color::Red).add_modifier(Modifier::BOLD);
+
+    // Corner: focused coordinate, side by side when it fits one line, else 2 lines.
+    let cw = row_header_w as usize;
+    let col_str = to_excel_col(player.focused_x.max(0));
+    let row_num = player.focused_y.max(0).to_string();
+    let combined = format!("{}{}", col_str, row_num);
+    if combined.chars().count() <= cw {
+        buf.set_string(area.x, area.y, format!("{:^width$}", combined, width = cw), focus_style);
+        buf.set_string(area.x, area.y + 1, " ".repeat(cw), focus_style);
+    } else {
+        let fit = |s: &str| format!("{:^width$}", s.chars().take(cw).collect::<String>(), width = cw);
+        buf.set_string(area.x, area.y, fit(&col_str), focus_style);
+        buf.set_string(area.x, area.y + 1, fit(&row_num), focus_style);
+    }
+
     // 1. Top Column Headers (Split format)
     for cx in 0..view_w {
         let world_x = world_coord(view_x, cx, state.grid_width, walls);
@@ -531,11 +546,7 @@ fn render_game_grid(
         if screen_x + 1 >= area.x + area.width { break; }
         
         // Highlight if focused column
-        let style = if world_x == player.focused_x {
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
-        } else {
-            header_style
-        };
+        let style = if world_x == player.focused_x { focus_style } else { header_style };
 
         // Split logic: Last char on bottom, rest on top
         let (top, bottom) = if col_str.len() > 1 {
@@ -558,17 +569,13 @@ fn render_game_grid(
     for cy in 0..view_h {
         let world_y = world_coord(view_y, cy, state.grid_height, walls);
         if !in_world_y(world_y, state.grid_height) { continue; }
-        let row_str = format!("{:>width$}", world_y, width = (row_header_w as usize - 1));
+        let row_str = format!("{:>width$}", world_y, width = row_header_w as usize);
         
         let screen_y = grid_rect.y + (cy as u16);
         if screen_y >= area.y + area.height { break; }
         
         // Highlight if focused row
-        let style = if world_y == player.focused_y {
-            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
-        } else {
-            header_style
-        };
+        let style = if world_y == player.focused_y { focus_style } else { header_style };
 
         buf.set_string(area.x, screen_y, row_str, style);
     }
