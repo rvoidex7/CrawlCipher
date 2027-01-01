@@ -16,7 +16,7 @@ use background::BackgroundPattern;
 use anyhow::Result;
 use clap::Parser;
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEvent, KeyModifiers, KeyEventKind, EnableMouseCapture, DisableMouseCapture},
+    event::{self, Event, KeyCode, KeyEvent, KeyModifiers, KeyEventKind, MouseEventKind, EnableMouseCapture, DisableMouseCapture},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -525,21 +525,71 @@ async fn main() -> Result<()> {
     let mut show_inventory = false;
     let mut inventory_index = 0;
 
+    // Free navigation cursor + mouse drag anchor (col, row, camera_x, camera_y)
+    let mut cursor: Option<(i32, i32)> = None;
+    let mut goto_text = String::new();
+    let mut drag_anchor: Option<(u16, u16, f64, f64)> = None;
+
     let mut availability_cells = vec![
         ffi::CellInfo::default();
         (state.grid_width * state.grid_height) as usize
     ];
     let mut last_availability = String::new();
 
-    loop {
+    'sim_loop: loop {
         if STOP_REQUESTED.load(Ordering::Relaxed) {
             break 'app_loop;
         }
         // Poll for input events (10ms timeout serves as render loop pace)
         if event::poll(Duration::from_millis(10))? {
-            if let Event::Key(key) = event::read()? {
+            while event::poll(Duration::from_millis(0))? {
+                match event::read()? {
+                    Event::Mouse(m)
+                        if !show_inventory && state.simulation_state != 2 && state.simulation_state != 3 =>
+                    {
+                        match m.kind {
+                            MouseEventKind::Down(_) => {
+                                cursor = ui::screen_to_world(
+                                    m.column, m.row, terminal.size()?, &state,
+                                    camera_x, camera_y.round() as i32, show_inventory,
+                                );
+                                drag_anchor = cursor.map(|_| (m.column, m.row, camera_x, camera_y));
+                                goto_text.clear();
+                            }
+                            MouseEventKind::Drag(_) => {
+                                if let (Some((c0, r0, cam0_x, cam0_y)), Some(grabbed)) = (drag_anchor, cursor) {
+                                    let dx = (m.column as i32 - c0 as i32) / 2;
+                                    let dy = m.row as i32 - r0 as i32;
+                                    let gw = state.grid_width as f64;
+                                    let gh = state.grid_height as f64;
+                                    camera_x = cam0_x - dx as f64;
+                                    camera_y = cam0_y - dy as f64;
+                                    if args.walls {
+                                        camera_x = camera_x.clamp(0.0, (gw - 1.0).max(0.0));
+                                        camera_y = camera_y.clamp(0.0, (gh - 1.0).max(0.0));
+                                    } else if gw > 0.0 && gh > 0.0 {
+                                        camera_x = camera_x.rem_euclid(gw);
+                                        camera_y = camera_y.rem_euclid(gh);
+                                    }
+                                    cursor = Some(grabbed);
+                                }
+                            }
+                            MouseEventKind::Up(_) => { drag_anchor = None; }
+                            _ => {}
+                        }
+                    }
+                    Event::Key(key) => {
                 if key.kind == KeyEventKind::Release {
                     continue;
+                }
+
+                // Complete quit from anywhere
+                if key.modifiers.contains(KeyModifiers::CONTROL) && (key.code == KeyCode::Char('q') || key.code == KeyCode::Char('Q')) {
+                    break 'app_loop;
+                }
+                // Return to main menu from pause/game over, even while cursor is free
+                if (state.simulation_state == 2 || state.simulation_state == 3) && (key.code == KeyCode::Char('m') || key.code == KeyCode::Char('M')) {
+                    break 'sim_loop;
                 }
 
                 if show_inventory {
@@ -575,17 +625,32 @@ async fn main() -> Result<()> {
                         }
                         _ => {}
                     }
+                } else if cursor.is_some() {
+                    match key.code {
+                        KeyCode::Esc => {
+                            cursor = None;
+                            drag_anchor = None;
+                            goto_text.clear();
+                            camera_x = player.focused_x as f64;
+                            camera_y = player.focused_y as f64;
+                        }
+                        KeyCode::Enter => {
+                            if let Some(target) = ui::parse_coord(&goto_text, state.grid_width, state.grid_height) {
+                                camera_x = target.0 as f64;
+                                camera_y = target.1 as f64;
+                                cursor = Some(target);
+                                goto_text.clear();
+                            }
+                        }
+                        KeyCode::Backspace => { goto_text.pop(); }
+                        KeyCode::Char(c) if c.is_ascii_alphabetic() || c.is_ascii_digit() => {
+                            if goto_text.len() < 8 {
+                                goto_text.push(c.to_ascii_uppercase());
+                            }
+                        }
+                        _ => {}
+                    }
                 } else {
-                    // Check if we are returning to main menu
-                    if (state.simulation_state == 2 || state.simulation_state == 3) && (key.code == KeyCode::Char('m') || key.code == KeyCode::Char('M')) {
-                        break; // Breaks the simulation loop, moving to the post-simulation logic and then back to app_loop
-                    }
-
-                    // Complete quit from anywhere
-                    if key.modifiers.contains(KeyModifiers::CONTROL) && (key.code == KeyCode::Char('q') || key.code == KeyCode::Char('Q')) {
-                        break 'app_loop;
-                    }
-
                     if key.code == KeyCode::Char('i') || key.code == KeyCode::Char('I') {
                         show_inventory = true;
                         emit_signal("U", "inventory");
@@ -596,6 +661,9 @@ async fn main() -> Result<()> {
                         // Exit requested from within handle_key_event
                         break 'app_loop;
                     }
+                }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -634,9 +702,16 @@ async fn main() -> Result<()> {
         }
 
         // Smooth Camera Logic
-        // Target is player focus
-        let target_x = player.focused_x as f64;
-        let target_y = player.focused_y as f64;
+        // Target is free cursor when detached, otherwise player focus
+        let active_cursor = if state.simulation_state == 2 || state.simulation_state == 3 {
+            None
+        } else {
+            cursor
+        };
+        let (target_x, target_y) = match active_cursor {
+            Some(_) => (camera_x, camera_y), // camera stays where drag/go-to left it
+            None => (player.focused_x as f64, player.focused_y as f64),
+        };
         let grid_w = state.grid_width as f64;
         let grid_h = state.grid_height as f64;
 
@@ -708,7 +783,10 @@ async fn main() -> Result<()> {
         terminal.draw(|f| {
             let sz = (f.size().width, f.size().height);
             note_size_change(sz, &mut last_term_size, &mut size_notice_until);
-            ui::render(f, &state, &player, &all_players, &simulation, args.grid_visible, camera_x, camera_y.round() as i32, indicators, &profile_stats, &config, &bg, show_inventory, inventory_index, args.energy_body_indicator);
+            ui::render(f, &state, &player, &all_players, &simulation, args.grid_visible, camera_x, camera_y.round() as i32, indicators, &profile_stats, &config, &bg, show_inventory, inventory_index, args.energy_body_indicator, active_cursor);
+            if let Some(c) = active_cursor {
+                ui::render_nav_helper(f, &goto_text, c);
+            }
             if Instant::now() < size_notice_until {
                 ui::render_size_notice(f, sz);
             }

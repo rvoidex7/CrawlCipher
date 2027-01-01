@@ -88,6 +88,31 @@ mod tests {
     }
 
     #[test]
+    fn goto_coord_parses_excel_style_and_roundtrips() {
+        assert_eq!(super::parse_coord("A0", 30, 30), Some((0, 0)));
+        assert_eq!(super::parse_coord("AD29", 30, 30), Some((29, 29)));
+        assert_eq!(super::parse_coord("AAA999", 1000, 1000), Some((702, 999)));
+        assert_eq!(super::parse_coord("AD29", 30, 30).map(|(x, y)| (super::to_excel_col(x), y)), Some(("AD".to_string(), 29)));
+        assert_eq!(super::parse_coord("AE0", 30, 30), None);
+        assert_eq!(super::parse_coord("?", 30, 30), None);
+    }
+
+    #[test]
+    fn mouse_cell_maps_to_exact_world_cell() {
+        let state = super::SimulationState {
+            player_count: 1, grid_width: 30, grid_height: 30, local_player_id: 0,
+            simulation_state: 1, timestamp: 0, enable_walls: 1, current_wave: 0,
+            match_time_seconds: 0, portal_x: 0, portal_y: 0, portal_state: 0,
+            extraction_countdown: 0,
+        };
+        let size = ratatui::layout::Rect { x: 0, y: 0, width: 80, height: 24 };
+        // grid_rect = (11, 5); grid_view(15,15) -> view=(0,6)
+        assert_eq!(super::screen_to_world(17, 7, size, &state, 15.0, 15, false), Some((3, 8)));
+        assert_eq!(super::screen_to_world(18, 7, size, &state, 15.0, 15, false), Some((3, 8)));
+        assert_eq!(super::screen_to_world(10, 7, size, &state, 15.0, 15, false), None);
+    }
+
+    #[test]
     fn size_notice_renders_at_bottom_right() {
         let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(20, 5)).unwrap();
         term.draw(|f| super::render_size_notice(f, (20, 5))).unwrap();
@@ -113,14 +138,15 @@ pub fn render(
     show_inventory: bool,
     inventory_index: usize,
     energy_body_indicator: bool,
+    cursor: Option<(i32, i32)>,
 ) {
     let size = frame.size();
 
     // Check aspect ratio to determine layout mode
     if size.width > 120 {
-        render_horizontal_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, show_inventory, inventory_index, energy_body_indicator);
+        render_horizontal_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, show_inventory, inventory_index, energy_body_indicator, cursor);
     } else {
-        render_vertical_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, show_inventory, inventory_index, energy_body_indicator);
+        render_vertical_layout(frame, size, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, show_inventory, inventory_index, energy_body_indicator, cursor);
     }
 
     // Boss Warning
@@ -192,6 +218,7 @@ fn render_horizontal_layout(
     show_inventory: bool,
     inventory_index: usize,
     energy_body_indicator: bool,
+    cursor: Option<(i32, i32)>,
 ) {
     let inv_width = if show_inventory { 30 } else { 0 }; // Reduced width for single list
 
@@ -206,7 +233,7 @@ fn render_horizontal_layout(
 
     render_compact_sidebar(frame, chunks[0], state, player);
     let grid_area = centered_content_rect(chunks[1], state.grid_width, state.grid_height);
-    render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
+    render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator, cursor);
 
     if show_inventory {
         let backpack = game.get_backpack(player.id);
@@ -235,6 +262,7 @@ fn render_vertical_layout(
     show_inventory: bool,
     inventory_index: usize,
     energy_body_indicator: bool,
+    cursor: Option<(i32, i32)>,
 ) {
     let inv_height = if show_inventory { 8 } else { 0 }; // Reduced height for single list
 
@@ -249,7 +277,7 @@ fn render_vertical_layout(
 
     render_top_statusbar_content(frame, chunks[0], state, player);
     let grid_area = centered_content_rect(chunks[1], state.grid_width, state.grid_height);
-    render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
+    render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator, cursor);
 
     if show_inventory {
         let backpack = game.get_backpack(player.id);
@@ -413,6 +441,27 @@ fn to_excel_col(n: i32) -> String {
     s.chars().rev().collect()
 }
 
+pub fn parse_coord(text: &str, grid_w: i32, grid_h: i32) -> Option<(i32, i32)> {
+    let s = text.trim();
+    let split = s.find(|c: char| c.is_ascii_digit())?;
+    let (letters, digits) = s.split_at(split);
+    if letters.is_empty()
+        || !letters.chars().all(|c| c.is_ascii_uppercase())
+        || digits.is_empty()
+        || !digits.chars().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let mut col = 0i32;
+    for c in letters.chars() {
+        col = col * 26 + (c as u8 - b'A' + 1) as i32;
+    }
+    let row: i32 = digits.parse().ok()?;
+    let col = col - 1;
+    if col >= grid_w || row >= grid_h { return None; }
+    Some((col, row))
+}
+
 fn view_origin(
     cam_x: i32,
     cam_y: i32,
@@ -440,6 +489,104 @@ fn world_coord(view: i32, offset: i32, size: i32, walls: bool) -> i32 {
     if walls { c } else { c.rem_euclid(size.max(1)) }
 }
 
+struct GridView {
+    grid_rect: Rect,
+    view_x: i32,
+    view_y: i32,
+    view_w: i32,
+    view_h: i32,
+    char_offset: i32,
+    walls: bool,
+}
+
+fn grid_view(area: Rect, state: &SimulationState, cam_x: f64, cam_y: i32) -> Option<GridView> {
+    if state.grid_width <= 0 || state.grid_height <= 0 { return None; }
+    let row_header_w = state.grid_height.max(0).to_string().len().max(1) as u16;
+    let grid_rect = Rect {
+        x: area.x + row_header_w,
+        y: area.y + 2,
+        width: area.width.saturating_sub(row_header_w),
+        height: area.height.saturating_sub(2),
+    };
+    if grid_rect.width < 2 || grid_rect.height < 1 { return None; }
+    let cam_x_int = cam_x.floor() as i32;
+    let char_offset = (cam_x.fract() * 2.0).round() as i32;
+    let walls = state.enable_walls != 0;
+    let view_w = ((grid_rect.width / 2) as i32 + 1).min(state.grid_width);
+    let view_h = (grid_rect.height as i32).min(state.grid_height);
+    if view_w <= 0 || view_h <= 0 { return None; }
+    let (view_x, view_y) = view_origin(
+        cam_x_int, cam_y, view_w, view_h, state.grid_width, state.grid_height, walls,
+    );
+    Some(GridView { grid_rect, view_x, view_y, view_w, view_h, char_offset, walls })
+}
+
+/// Centered grid block for the current terminal size and layout mode.
+pub fn grid_area(size: Rect, state: &SimulationState, show_inventory: bool) -> Rect {
+    let area = if size.width > 120 {
+        let inv_width = if show_inventory { 30 } else { 0 };
+        Layout::default()
+            .direction(LayoutDirection::Horizontal)
+            .constraints([Constraint::Length(4), Constraint::Min(0), Constraint::Length(inv_width)])
+            .split(size)[1]
+    } else {
+        let inv_height = if show_inventory { 8 } else { 0 };
+        Layout::default()
+            .direction(LayoutDirection::Vertical)
+            .constraints([Constraint::Length(3), Constraint::Min(0), Constraint::Length(inv_height)])
+            .split(size)[1]
+    };
+    centered_content_rect(area, state.grid_width, state.grid_height)
+}
+
+/// Terminal cell -> world cell under the play grid.
+pub fn screen_to_world(
+    col: u16, row: u16, size: Rect, state: &SimulationState,
+    cam_x: f64, cam_y: i32, show_inventory: bool,
+) -> Option<(i32, i32)> {
+    let g = grid_view(grid_area(size, state, show_inventory), state, cam_x, cam_y)?;
+    let dx = col as i32 - g.grid_rect.x as i32 + g.char_offset;
+    let cx = dx / 2;
+    let cy = row as i32 - g.grid_rect.y as i32;
+    if dx < 0 || cx >= g.view_w || cy < 0 || cy >= g.view_h { return None; }
+    let wx = world_coord(g.view_x, cx, state.grid_width, g.walls);
+    let wy = world_coord(g.view_y, cy, state.grid_height, g.walls);
+    if in_world_x(wx, state.grid_width) && in_world_y(wy, state.grid_height) {
+        Some((wx, wy))
+    } else {
+        None
+    }
+}
+
+/// Small go-to / free-cursor helper window.
+pub fn render_nav_helper(frame: &mut Frame, text: &str, cursor: (i32, i32)) {
+    let area = frame.size();
+    let width = (text.len() as u16 + 20).clamp(26, area.width);
+    let height = 5.min(area.height);
+    let rect = Rect {
+        x: area.x,
+        y: area.y + area.height.saturating_sub(height),
+        width,
+        height,
+    };
+    frame.render_widget(Clear, rect);
+    let lines = vec![
+        Line::from(format!(" Go to: {}{}", to_excel_col(cursor.0), cursor.1)),
+        Line::from(vec![
+            Span::styled(
+                " > ",
+                Style::default().fg(Color::Black).bg(Color::Red).add_modifier(Modifier::BOLD),
+            ),
+            Span::raw(text),
+        ]),
+        Line::from(" Enter: go | Esc: snake"),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines).block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray))),
+        rect,
+    );
+}
+
 fn in_world_x(world_x: i32, grid_w: i32) -> bool {
     world_x >= 0 && world_x < grid_w
 }
@@ -461,44 +608,19 @@ fn render_game_grid(
     indicators: Option<MoveIndicators>,
     background: &BackgroundPattern,
     energy_body_indicator: bool,
+    cursor: Option<(i32, i32)>,
 ) {
     let _ = player;
 
-    if state.grid_width <= 0 || state.grid_height <= 0 { return; }
-
+    let Some(g) = grid_view(area, state, cam_x, cam_y) else { return; };
     let row_header_w = state.grid_height.max(0).to_string().len().max(1) as u16;
-    let col_header_h = 2;
-
-    // Inner grid area
-    let grid_rect = Rect {
-        x: area.x + row_header_w,
-        y: area.y + col_header_h,
-        width: area.width.saturating_sub(row_header_w),
-        height: area.height.saturating_sub(col_header_h),
-    };
-
-    if grid_rect.width < 2 || grid_rect.height < 1 { return; }
-
-    // Sub-grid Offset Calculation
-    // cam_x = 10.5 -> floor=10, offset=0.5 -> char_offset=1
-    let cam_x_int = cam_x.floor() as i32;
-    let char_offset = (cam_x.fract() * 2.0).round() as i32;
-
-    let walls = state.enable_walls != 0;
-    // View Calculation: one extra column for sub-grid shifting; cap at one full
-    // world so no column/row of the world repeats on screen.
-    let view_w = ((grid_rect.width / 2) as i32 + 1).min(state.grid_width);
-    let view_h = (grid_rect.height as i32).min(state.grid_height);
-    if view_w <= 0 || view_h <= 0 { return; }
-    let (view_x, view_y) = view_origin(
-        cam_x_int,
-        cam_y,
-        view_w,
-        view_h,
-        state.grid_width,
-        state.grid_height,
-        walls,
-    );
+    let grid_rect = g.grid_rect;
+    let char_offset = g.char_offset;
+    let walls = g.walls;
+    let view_x = g.view_x;
+    let view_y = g.view_y;
+    let view_w = g.view_w;
+    let view_h = g.view_h;
 
     let buffer_size = (view_w * view_h) as usize;
     if buffer_size == 0 { return; }
@@ -756,6 +878,31 @@ fn render_game_grid(
                         buf.set_string(base_x as u16, screen_y, sym, ghost_style);
                     }
                 }
+            }
+        }
+    }
+
+    // Free cursor marker (drawn last so it stays visible over entities)
+    if let Some((cursor_x, cursor_y)) = cursor {
+        let (lx, ly) = if walls {
+            (cursor_x - view_x, cursor_y - view_y)
+        } else {
+            (
+                (cursor_x - view_x).rem_euclid(state.grid_width),
+                (cursor_y - view_y).rem_euclid(state.grid_height),
+            )
+        };
+        if lx >= 0 && lx < view_w && ly >= 0 && ly < view_h {
+            let base_x = grid_rect.x as i32 + lx * 2 - char_offset;
+            let screen_y = grid_rect.y + ly as u16;
+            if base_x >= grid_rect.x as i32
+                && (base_x as u16 + 1) < grid_rect.x + grid_rect.width
+                && screen_y < grid_rect.y + grid_rect.height
+            {
+                buf.set_string(
+                    base_x as u16, screen_y, "><",
+                    Style::default().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD),
+                );
             }
         }
     }
