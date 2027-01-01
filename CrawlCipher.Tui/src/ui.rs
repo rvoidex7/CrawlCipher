@@ -52,8 +52,11 @@ mod tests {
     fn view_origin_clamps_when_grid_smaller_than_view() {
         assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, true), (0, 0));
         assert_eq!(super::view_origin(50, 25, 40, 30, 87, 50, true), (30, 10));
-        assert_eq!(super::view_origin(100, 60, 40, 30, 87, 50, true), (48, 21));
+        assert_eq!(super::view_origin(100, 60, 40, 30, 87, 50, true), (47, 20));
         assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, false), (5, 10));
+        // Full-world view stays at origin even when focus is on the far wall:
+        // no 1-cell crop of the opposite edge.
+        assert_eq!(super::view_origin(29, 29, 30, 30, 30, 30, true), (0, 0));
     }
 
     #[test]
@@ -427,8 +430,8 @@ fn view_origin(
         );
     }
     (
-        (cam_x - view_w / 2).clamp(0, (grid_w - view_w + 1).max(0)),
-        (cam_y - view_h / 2).clamp(0, (grid_h - view_h + 1).max(0)),
+        (cam_x - view_w / 2).clamp(0, (grid_w - view_w).max(0)),
+        (cam_y - view_h / 2).clamp(0, (grid_h - view_h).max(0)),
     )
 }
 
