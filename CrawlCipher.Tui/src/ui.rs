@@ -53,7 +53,24 @@ mod tests {
         assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, true), (0, 0));
         assert_eq!(super::view_origin(50, 25, 40, 30, 87, 50, true), (30, 10));
         assert_eq!(super::view_origin(100, 60, 40, 30, 87, 50, true), (48, 21));
-        assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, false), (-15, -10));
+        assert_eq!(super::view_origin(5, 5, 40, 30, 10, 20, false), (5, 10));
+    }
+
+    #[test]
+    fn freeform_origin_wraps_single_world_with_focus_centered() {
+        let (vx, vy) = super::view_origin(29, 29, 30, 30, 30, 30, false);
+        assert_eq!((vx, vy), (14, 14));
+        let cols: Vec<i32> = (0..30).map(|cx| super::world_coord(vx, cx, 30, false)).collect();
+        assert_eq!(cols, (14..30).chain(0..14).collect::<Vec<i32>>());
+        assert_eq!(cols.iter().filter(|&&w| w == 0).count(), 1);
+        assert_eq!(super::world_coord(14, 15, 30, false), 29); // focused column centered
+    }
+
+    #[test]
+    fn both_modes_center_content_box() {
+        let area = ratatui::layout::Rect { x: 0, y: 0, width: 80, height: 40 };
+        let rect = super::centered_content_rect(area, 30, 30);
+        assert_eq!((rect.x, rect.y, rect.width, rect.height), (8, 4, 63, 32));
     }
 
     #[test]
@@ -143,11 +160,10 @@ pub fn render_size_notice(frame: &mut Frame, size: (u16, u16)) {
 // ===== Horizontal Layout (Landscape) =====
 // Left Sidebar (Ultra-Compact) + Right Game Grid
 
-fn centered_content_rect(area: Rect, state: &SimulationState) -> Rect {
-    if state.enable_walls == 0 { return area; }
-    let row_header_w = (state.grid_height.to_string().len() + 1) as u16;
-    let content_w = row_header_w + (state.grid_width.max(0) as u16) * 2;
-    let content_h = 2 + state.grid_height.max(0) as u16;
+fn centered_content_rect(area: Rect, grid_w: i32, grid_h: i32) -> Rect {
+    let row_header_w = (grid_h.max(0).to_string().len() + 1) as u16;
+    let content_w = row_header_w + (grid_w.max(0) as u16) * 2;
+    let content_h = 2 + grid_h.max(0) as u16;
 
     // Center each axis independently. When an axis doesn't fit, use full space on
     // that axis (origin stays area.x/y) so shrinking never snaps the other axis.
@@ -186,7 +202,7 @@ fn render_horizontal_layout(
         .split(area);
 
     render_compact_sidebar(frame, chunks[0], state, player);
-    let grid_area = centered_content_rect(chunks[1], state);
+    let grid_area = centered_content_rect(chunks[1], state.grid_width, state.grid_height);
     render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
 
     if show_inventory {
@@ -229,7 +245,7 @@ fn render_vertical_layout(
         .split(area);
 
     render_top_statusbar_content(frame, chunks[0], state, player);
-    let grid_area = centered_content_rect(chunks[1], state);
+    let grid_area = centered_content_rect(chunks[1], state.grid_width, state.grid_height);
     render_game_grid(frame, grid_area, state, player, all_players, game, show_grid, cam_x, cam_y, indicators, background, energy_body_indicator);
 
     if show_inventory {
@@ -404,12 +420,21 @@ fn view_origin(
     walls: bool,
 ) -> (i32, i32) {
     if !walls {
-        return (cam_x - view_w / 2, cam_y - view_h / 2);
+        // Toroidal: single world, rotated so the focused cell stays centered.
+        return (
+            (cam_x - view_w / 2).rem_euclid(grid_w.max(1)),
+            (cam_y - view_h / 2).rem_euclid(grid_h.max(1)),
+        );
     }
     (
         (cam_x - view_w / 2).clamp(0, (grid_w - view_w + 1).max(0)),
         (cam_y - view_h / 2).clamp(0, (grid_h - view_h + 1).max(0)),
     )
+}
+
+fn world_coord(view: i32, offset: i32, size: i32, walls: bool) -> i32 {
+    let c = view + offset;
+    if walls { c } else { c.rem_euclid(size.max(1)) }
 }
 
 fn in_world_x(world_x: i32, grid_w: i32) -> bool {
@@ -435,7 +460,9 @@ fn render_game_grid(
     energy_body_indicator: bool,
 ) {
     let _ = player;
-    
+
+    if state.grid_width <= 0 || state.grid_height <= 0 { return; }
+
     let row_header_w = (state.grid_height.to_string().len() + 1) as u16;
     let col_header_h = 2;
 
@@ -454,12 +481,12 @@ fn render_game_grid(
     let cam_x_int = cam_x.floor() as i32;
     let char_offset = (cam_x.fract() * 2.0).round() as i32;
 
-    // View Calculation
-    // We render one extra column to fill the gap created by shifting
-    let view_w = (grid_rect.width / 2) as i32 + 1;
-    let view_h = grid_rect.height as i32;
-    
     let walls = state.enable_walls != 0;
+    // View Calculation: one extra column for sub-grid shifting; cap at one full
+    // world so no column/row of the world repeats on screen.
+    let view_w = ((grid_rect.width / 2) as i32 + 1).min(state.grid_width);
+    let view_h = (grid_rect.height as i32).min(state.grid_height);
+    if view_w <= 0 || view_h <= 0 { return; }
     let (view_x, view_y) = view_origin(
         cam_x_int,
         cam_y,
@@ -485,7 +512,7 @@ fn render_game_grid(
     
     // 1. Top Column Headers (Split format)
     for cx in 0..view_w {
-        let world_x = view_x + cx;
+        let world_x = world_coord(view_x, cx, state.grid_width, walls);
         if !in_world_x(world_x, state.grid_width) { continue; }
         let col_str = to_excel_col(world_x);
         
@@ -526,7 +553,7 @@ fn render_game_grid(
 
     // 2. Left Row Headers (0, 1 ... 99)
     for cy in 0..view_h {
-        let world_y = view_y + cy;
+        let world_y = world_coord(view_y, cy, state.grid_height, walls);
         if !in_world_y(world_y, state.grid_height) { continue; }
         let row_str = format!("{:>width$}", world_y, width = (row_header_w as usize - 1));
         
@@ -561,8 +588,8 @@ fn render_game_grid(
             continue;
         }
 
-        let world_x = view_x + cx as i32;
-        let world_y = view_y + cy as i32;
+        let world_x = world_coord(view_x, cx as i32, state.grid_width, walls);
+        let world_y = world_coord(view_y, cy as i32, state.grid_height, walls);
         if !in_world_x(world_x, state.grid_width) || !in_world_y(world_y, state.grid_height) {
             continue;
         }
