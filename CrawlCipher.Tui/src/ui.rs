@@ -514,20 +514,6 @@ fn render_game_grid(
     let header_style = Style::default().fg(Color::Black).bg(Color::DarkGray);
     let focus_style = Style::default().fg(Color::Black).bg(Color::Red).add_modifier(Modifier::BOLD);
 
-    // Corner: focused coordinate, side by side when it fits one line, else 2 lines.
-    let cw = row_header_w as usize;
-    let col_str = to_excel_col(player.focused_x.max(0));
-    let row_num = player.focused_y.max(0).to_string();
-    let combined = format!("{}{}", col_str, row_num);
-    if combined.chars().count() <= cw {
-        buf.set_string(area.x, area.y, format!("{:^width$}", combined, width = cw), focus_style);
-        buf.set_string(area.x, area.y + 1, " ".repeat(cw), focus_style);
-    } else {
-        let fit = |s: &str| format!("{:^width$}", s.chars().take(cw).collect::<String>(), width = cw);
-        buf.set_string(area.x, area.y, fit(&col_str), focus_style);
-        buf.set_string(area.x, area.y + 1, fit(&row_num), focus_style);
-    }
-
     // 1. Top Column Headers (Split format)
     for cx in 0..view_w {
         let world_x = world_coord(view_x, cx, state.grid_width, walls);
@@ -578,6 +564,21 @@ fn render_game_grid(
         let style = if world_y == player.focused_y { focus_style } else { header_style };
 
         buf.set_string(area.x, screen_y, row_str, style);
+    }
+
+    // Corner (drawn last so overflow covers the ruler without shifting it):
+    // side by side when it fits one line, else 2 lines; if a line still doesn't
+    // fit, it grows right over the ruler characters.
+    let cw = row_header_w as usize;
+    let col_str = to_excel_col(player.focused_x.max(0));
+    let row_num = player.focused_y.max(0).to_string();
+    let combined = format!("{}{}", col_str, row_num);
+    if combined.chars().count() <= cw {
+        buf.set_string(area.x, area.y, format!("{:^width$}", combined, width = cw), focus_style);
+        buf.set_string(area.x, area.y + 1, " ".repeat(cw), focus_style);
+    } else {
+        buf.set_string(area.x, area.y, format!("{:^width$}", col_str, width = cw), focus_style);
+        buf.set_string(area.x, area.y + 1, format!("{:^width$}", row_num, width = cw), focus_style);
     }
 
     // RENDER GRID CELLS
